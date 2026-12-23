@@ -1212,6 +1212,7 @@ def main():
     # A terminal that hangs for a moment catches up on key repeats before it sees that the key was released.
     key_repeat(0)
     human, failed = Human(), 0
+    Session(human).close()  # what an interrupted run has left behind
     for t in chosen:
         s, start, error = Session(human), time.time(), None
         try:
