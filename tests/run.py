@@ -305,7 +305,7 @@ def shared_pointer(s):
     until(lambda: query("activewindow").get("title") == "window 1", "human in window 1")
     m = query("monitors")[0]
     first = next(c for c in query("clients") if c["title"] == "window 1")
-    centre = [(first["at"][i] + first["size"][i] * k) / m[side] for i, side, k in ((0, "width", 0.5), (1, "height", 0.75))]
+    centre = [(first["at"][i] + first["size"][i] * k) / m[side] * m["scale"] for i, side, k in ((0, "width", 0.5), (1, "height", 0.75))]
     time.sleep(0.6 * SLOW)  # new layout after the resize
     p = {"x": float(w["x"]) + float(w["w"]) / 2, "y": float(w["y"]) + float(w["h"]) * 0.75}
     for i in range(3):
@@ -331,7 +331,7 @@ def human_drives_in(s):
     m = query("monitors")[0]
 
     def at(c, y):
-        return (c["at"][0] + c["size"][0] / 2) / m["width"], (c["at"][1] + c["size"][1] * y) / m["height"]
+        return (c["at"][0] + c["size"][0] / 2) / m["width"] * m["scale"], (c["at"][1] + c["size"][1] * y) / m["height"] * m["scale"]
 
     p = app.point(a, window(a, "test.shared"), "area", 2)
     for i in range(2):
@@ -357,7 +357,7 @@ def human_takes_window(s):
     w = window(a, "robot")
     s.human_window("foot", "-a", "human", "cat", cls="human")
     a.do("click", x=300, y=300)
-    drag = a.send("drag", path="300,300:500,500", ms=9000)
+    drag = a.send("drag", path="300,300:500,400", ms=9000)
     time.sleep(SLOW / 2)
     move = 'hl.dispatch(hl.dsp.window.move({{ workspace = "{}", follow = false, window = "address:{}" }}))'
     ctl("eval", move.format(1, w["addr"]))
@@ -437,12 +437,21 @@ def browser(s, command):
     def at(x, y):
         return {"x": float(w["x"]) + x, "y": float(w["y"]) + y}
 
+    def pressed():
+        a.do("click", **at(100, 150))
+        time.sleep(0.5)
+        return state()["clicks"]
+
+    before = until(pressed, "ready for clicks", 15)
     a.do("click", **at(100, 30))
     s.human.type("human ")
     a.do("type", text="Grüße 你好 {}")
-    until(lambda: state()["text"] == "Grüße 你好 {}", "text field", 15)  # Firefox is still starting
+    try:
+        until(lambda: state()["text"] == "Grüße 你好 {}", "text field", 15)  # Firefox is still starting
+    except AssertionError as e:
+        raise AssertionError(f"{e}: {state()}") from None
     a.do("click", **at(100, 150))
-    until(lambda: state()["clicks"] == 1, "button")
+    until(lambda: state()["clicks"] > before, "button")
     a.do("click", **at(100, 90))
     time.sleep(SLOW)
     s.human.type("types\n")  # the open drop-down must survive this
@@ -631,10 +640,50 @@ def monitor_unplugged(s):
     ctl("output", "remove", "T1")
     assert a.wait(pending)[0]
     where = until(lambda: next((i for i in [a.do("info")] if i["w"] != "1000"), None), "new monitor")
-    equal((where["x"], where["y"]), ("900", "500"), "pointer")
+    # the same place, or the edge if the other monitor is smaller
+    expected = tuple(str(min(v, int(where[side]) - 1)) for v, side in ((900, "w"), (500, "h")))
+    equal((where["x"], where["y"]), expected, "pointer")
     a.do("click", x=200, y=200)
     a.do("type", text="b\n")
     s.expect("agent", "a" * 3000 + "\nb\n")
+
+
+@test
+def mixed_monitors(s):
+    """Three more monitors, each with its own scale, one of them turned: a click lands where the picture shows the button."""
+    screens = {"T1": (1280, 720, 1.6, 0), "T2": (1200, 900, 1, 0), "T3": (1200, 900, 1.5, 1)}
+    client = Mcp(hyprmate())
+    try:
+        for name, (w, h, scale, transform) in screens.items():
+            ctl(
+                "eval",
+                f'hl.monitor({{ output = "{name}", mode = "{w}x{h}@60", position = "auto", scale = {scale}, transform = {transform} }})',
+            )
+            ctl("output", "create", "headless", name)
+            m = until(lambda n=name: next((m for m in query("monitors") if m["name"] == n), None), name)
+            equal((m["width"], m["height"], m["scale"], m["transform"]), (w, h, scale, transform), name)
+        for ws, (name, (w, h, scale, transform)) in enumerate(screens.items(), 5):
+            app = GtkApp(s, name)
+            starter = Agent(name)
+            s.agents.append(starter)
+            info = starter.do("claim", ws=ws, monitor=name)
+            equal((info["monitor"], info["visible"]), (name, "0"), "a hidden workspace on this monitor")
+            starter.do("spawn", cmd=app.command(f"test.{name}"))
+            button = app.point(starter, window(starter, f"test.{name}", 15), "button")
+            starter.close()  # its window stays, and with it the workspace
+
+            client.tool("attach", workspace=str(ws))
+            _, picture = client.tool("look")
+            wide = (h if transform % 2 else w) / scale
+            tall = (w if transform % 2 else h) / scale
+            assert abs(picture.size[0] / picture.size[1] - wide / tall) < 0.01, f"{name}: picture {picture.size}"
+            factor = picture.size[0] / wide
+            client.tool("act", actions=[{"action": "click", "x": button["x"] * factor, "y": button["y"] * factor}])
+            until(lambda app=app: len(app.log("clicked")) == 1, f"click on {name}")
+    finally:
+        client.close()
+        for name in screens:
+            ctl("output", "remove", name)
 
 
 @test
@@ -1112,9 +1161,9 @@ class Picture:
 
     def share(self, color):
         """How much of the picture has roughly this colour, 0 to 1."""
-        data, bytes_per_pixel, stride = self.pixels.get_pixels(), self.pixels.get_n_channels(), self.pixels.get_rowstride()
+        data, pixel, stride = self.pixels.get_pixels(), self.pixels.get_n_channels(), self.pixels.get_rowstride()
         w, h = self.size
-        spots = [data[y * stride + x * bytes_per_pixel :][:3] for y in range(0, h, 7) for x in range(0, w, 7)]
+        spots = [data[i : i + 3] for y in range(0, h, 7) for i in range(y * stride, y * stride + w * pixel, 7 * pixel)]
         return sum(all(abs(a - b) < 12 for a, b in zip(spot, color, strict=True)) for spot in spots) / len(spots)
 
 
@@ -1207,6 +1256,29 @@ def viewer(s):
         assert Picture(frame.stdout).share(green) > 0.8, "colours of the video"
 
 
+class HyprlandLog:
+    """What Hyprland writes from now on. Kept for a failed test if HYPRMATE_TEST_LOGS names a folder."""
+
+    def __init__(self):
+        self.folder = os.environ.get("HYPRMATE_TEST_LOGS")
+        self.path = "{XDG_RUNTIME_DIR}/hypr/{HYPRLAND_INSTANCE_SIGNATURE}/hyprland.log".format(**os.environ)
+        self.start = os.path.getsize(self.path) if self.folder and os.path.exists(self.path) else 0
+
+    def keep(self, name):
+        if not self.folder:
+            return
+        parts = [f"{what}: {ctl(what)}" for what in ("activewindow", "cursorpos", "clients", "layers")]
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8", errors="replace") as f:
+                f.seek(self.start)
+                parts.append(f.read())
+        text = "\n".join(parts)
+        for serial in filter(None, (m["serial"] for m in query("monitors"))):
+            text = text.replace(serial, "SERIAL")
+        with open(f"{self.folder}/{name}.log", "w", encoding="utf-8") as f:
+            f.write(text)
+
+
 def main():
     chosen = [t for t in TESTS if not sys.argv[1:] or t.__name__ in sys.argv[1:]]
     # A terminal that hangs for a moment catches up on key repeats before it sees that the key was released.
@@ -1214,7 +1286,7 @@ def main():
     human, failed = Human(), 0
     Session(human).close()  # what an interrupted run has left behind
     for t in chosen:
-        s, start, error = Session(human), time.time(), None
+        s, start, error, log = Session(human), time.time(), None, HyprlandLog()
         try:
             ctl("eval", "hl.dispatch(hl.dsp.focus({ workspace = 1 }))")
             t(s)
@@ -1222,6 +1294,7 @@ def main():
             print(f"skip  {t.__name__}: {e}")
         except Exception:
             error = traceback.format_exc()
+            log.keep(t.__name__)
         try:
             s.close()
         except Exception:

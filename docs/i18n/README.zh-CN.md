@@ -8,7 +8,7 @@ Hyprmate 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会
 
 *本文为译文，以英文版为准。*
 
-状态：早期版本，适用于 Hyprland 0.57.2。目前只在使用软件渲染的虚拟机中测试过，尚未在真实显卡上测试。欢迎反馈使用情况。
+状态：早期版本，适用于 Hyprland 0.57.2。目前已在虚拟机和一台使用 AMD 显卡的电脑上测试（[报告](../reports/hardware-radeon-780m-rx7600m.md)）。欢迎提供其他环境的[测试报告](../hardware.md)。
 
 ## 功能
 

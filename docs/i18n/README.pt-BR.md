@@ -11,8 +11,9 @@ lugar.
 
 *Esta é uma tradução. A versão de referência é a inglesa.*
 
-Status: versão inicial para o Hyprland 0.57.2. Até agora foi testado em uma máquina virtual com renderização
-por software, não em placas de vídeo reais. Relatos são bem-vindos.
+Status: versão inicial para o Hyprland 0.57.2. Até agora foi testado em uma máquina virtual e em um
+computador com gráficos AMD ([relatório](../reports/hardware-radeon-780m-rx7600m.md)). Outros
+[relatórios](../hardware.md) são bem-vindos.
 
 ## O que ele pode fazer
 

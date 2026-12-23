@@ -10,8 +10,9 @@ dein Fokus bleiben bei dir: Du arbeitest weiter, während ein Agent woanders kli
 
 *Übersetzung. Maßgeblich ist die englische Fassung.*
 
-Stand: frühe Version für Hyprland 0.57.2. Bisher in einer virtuellen Maschine mit Software-Grafik
-getestet, noch nicht auf echten Grafikkarten. Rückmeldungen sind willkommen.
+Stand: frühe Version für Hyprland 0.57.2. Bisher in einer virtuellen Maschine und auf einem Rechner mit
+AMD-Grafik getestet ([Bericht](../reports/hardware-radeon-780m-rx7600m.md)). Weitere
+[Berichte](../hardware.md) sind willkommen.
 
 ## Was es kann
 

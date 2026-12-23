@@ -30,14 +30,16 @@ setup() {
   echo "Next: save your work, press Ctrl+Alt+F3, log in as $user and enter: $dir/hardware.sh start"
 }
 
-# As the test user, on another console.
+# As the test user, on another console. With names of tests it runs only these.
 start() {
   [[ $(id -un) == "$user" ]] || { echo "Only for the user $user, never in your own session." >&2; exit 1; }
   rm -rf "${report:?}"/*
+  export HYPRMATE_TESTS="$*"
   # Not with start-hyprland: it would start another session after a crash.
   Hyprland --config "$dir/hardware.lua" &>"$report/hyprland-output.txt" || true
   cp ~/.cache/hyprland/hyprlandCrashReport*.txt "$report/" 2>/dev/null || true
   chmod -R a+rX "$report"
+  [[ ! -s $report/console.txt ]] || echo "INVALID: another console was in front for a while. Please start again and stay here."
   echo "Done. Log out with 'exit' and go back with Ctrl+Alt+F1 or F2. The report is in $report"
 }
 
@@ -60,10 +62,23 @@ for m in json.load(sys.stdin)[1:]: print(m["name"])' | while read -r name; do
   done
 }
 
+# On a console in the background Hyprland draws nothing and the simulated devices stop working.
+watch_console() {
+  local own now
+  own=$(cat /sys/class/tty/tty0/active)
+  while sleep 1; do
+    now=$(cat /sys/class/tty/tty0/active)
+    [[ $now == "$own" ]] || echo "$(date +%T) INVALID: $now was in front instead of $own"
+  done
+}
+
 # Started by the session itself.
 inside() {
-  export HYPRMATE=$dir/hyprmate HYPRMATE_PLUGIN=$dir/hyprmate.so PYTHONDONTWRITEBYTECODE=1
+  local tests
+  read -ra tests <<<"${HYPRMATE_TESTS-}"
+  export HYPRMATE=$dir/hyprmate HYPRMATE_PLUGIN=$dir/hyprmate.so HYPRMATE_TEST_LOGS=$report PYTHONDONTWRITEBYTECODE=1
   cd "$dir"
+  watch_console &>"$report/console.txt" &
   sleep 3
   system &>"$report/system.txt" || true
   {
@@ -72,7 +87,7 @@ inside() {
   } &>"$report/doctor.txt" || true
   one_monitor &>/dev/null || true
   timeout 300 python3 latency.py &>"$report/latency.txt" || echo "exit code $?" >>"$report/latency.txt"
-  timeout 1500 python3 run.py &>"$report/tests.txt" || echo "exit code $?" >>"$report/tests.txt"
+  timeout 1500 python3 run.py "${tests[@]}" &>"$report/tests.txt" || echo "exit code $?" >>"$report/tests.txt"
   hyprctl dispatch 'hl.dsp.exit()'
 }
 
@@ -92,6 +107,6 @@ cleanup() {
 }
 
 case ${1-} in
-  prepare | setup | start | inside | cleanup) "$1" ;;
-  *) echo "usage: $0 prepare | setup | start | cleanup   (see docs/hardware.md)" >&2; exit 2 ;;
+  prepare | setup | start | inside | cleanup) "$@" ;;
+  *) echo "usage: $0 prepare | setup | start [test ...] | cleanup   (see docs/hardware.md)" >&2; exit 2 ;;
 esac

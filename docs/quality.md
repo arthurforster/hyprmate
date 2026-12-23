@@ -43,12 +43,30 @@ The more interesting mistakes, all fixed and most of them with a test:
 - Stop did not survive reloading the plugin.
 - Window titles were visible to agents while the screen was locked.
 
+## On a real computer
+
+The [first run](reports/hardware-radeon-780m-rx7600m.md) outside the virtual machine, on a laptop with AMD graphics
+and a monitor at scale 1.6, passed 36 of 39 tests, without a crash. What became of the other three:
+
+- `human_drives_in`: a mistake in the test, which ignored the scale. Fixed; the whole suite now also runs at
+  scale 1.6 in the virtual machine, and a new test, `mixed_monitors`, uses three more monitors with different
+  scales.
+- `viewer`: a mistake in the test as well. It needed about 20 s to look through one picture of 2560x1600, longer
+  than it waits for the right one. Now it takes 5 ms.
+- `chromium`: **open.** Text typed by the simulated human did not arrive while a drop-down list was open on
+  the agent's workspace. It never happened in the virtual machine. The report suspects that the list grabbed
+  the keyboard of the session, but in the virtual machine Chromium does not ask for a grab. The next run keeps
+  Hyprland's log for it.
+
+The measurements led to two improvements: recording costs about half as much, and `scroll` no longer waits
+0.25 s for menus in programs that have none. While testing that, clicks turned out to get lost directly after a
+choice in a drop-down list of Chromium on a slow machine. The pointer now waits until the list is gone.
+
 ## What is not checked
 
-- **A real graphics card**, several real monitors, high refresh rates, HDR. [hardware.md](hardware.md) has a
-  script for that; reports are welcome. The script itself was tried in the virtual machine.
-- **With Hyprland's default effects** (blur, shadows, animations) the virtual machine was too slow to take
-  pictures in time: Hyprland itself needed seconds to answer. The tests that need no picture pass with them.
+- **Several real monitors**, high refresh rates on more than one, HDR, graphics cards other than AMD. Monitors
+  with different scales and a turned one are tested, but simulated. [hardware.md](hardware.md) has a script for
+  real ones; reports are welcome.
 - Installation with **hyprpm**. The package and the plain build are tested.
 - **Input methods** (fcitx, ibus), touch screens and tablets together with an agent.
 - A real **Claude Code** as the MCP client. The tests speak the same protocol to `hyprmate mcp`.

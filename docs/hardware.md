@@ -38,7 +38,13 @@ Tests whose program is missing are skipped, so the last six are optional.
    /var/tmp/hyprmate-test/hardware.sh start
    ```
 
-   Hands off mouse and keyboard until the text console is back. If something hangs, **Ctrl+Alt+Q** ends the
+   Hands off mouse and keyboard until the text console is back, and **stay on this console**, even if nothing
+   seems to happen for minutes. In the background Hyprland draws nothing and the simulated mouse and keyboard
+   lose their rights: the run is then invalid, and the script says so.
+
+   To repeat single tests, name them: `hardware.sh start viewer chromium`. The measurements run every time.
+
+   If something hangs, **Ctrl+Alt+Q** ends the
    session. If that does not help either, Hyprland itself hangs and no key reaches it: run
    `sudo pkill -KILL -u hyprmate-test` over ssh, or restart the computer.
 
@@ -51,6 +57,8 @@ Tests whose program is missing are skipped, so the last six are optional.
    | `doctor.txt` | whether the plugin loads |
    | `latency.txt` | duration of commands and pictures, CPU time |
    | `tests.txt` | result of every test |
+   | `<test>.log` | for a test that failed: windows, focus and Hyprland's log from that time |
+   | `console.txt` | must be empty; else another console was in front and the run does not count |
    | `hyprland-output.txt`, `hyprlandCrashReport*.txt` | only interesting if something went wrong |
 
 5. Remove the user and the files again when you no longer need them:

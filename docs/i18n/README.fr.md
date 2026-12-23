@@ -10,8 +10,9 @@ tape du texte ailleurs.
 
 *Ceci est une traduction. La version anglaise fait foi.*
 
-État : version préliminaire pour Hyprland 0.57.2. Testée jusqu'ici dans une machine virtuelle avec rendu
-logiciel, pas sur de vraies cartes graphiques. Vos retours sont les bienvenus.
+État : version préliminaire pour Hyprland 0.57.2. Testée jusqu'ici dans une machine virtuelle et
+sur un ordinateur à carte graphique AMD ([rapport](../reports/hardware-radeon-780m-rx7600m.md)). D'autres
+[rapports](../hardware.md) sont les bienvenus.
 
 ## Ce qu'Hyprmate sait faire
 

@@ -9,8 +9,9 @@ yours: you keep working while an agent clicks and types somewhere else.
 [Русский](docs/i18n/README.ru.md) · [简体中文](docs/i18n/README.zh-CN.md) ·
 [日本語](docs/i18n/README.ja.md)
 
-Status: early version for Hyprland 0.57.2. So far tested in a virtual machine with software
-rendering, not on real graphics cards. Reports are welcome.
+Status: early version for Hyprland 0.57.2. So far tested in a virtual machine and on one computer with
+AMD graphics ([report](docs/reports/hardware-radeon-780m-rx7600m.md)). [Reports](docs/hardware.md) from
+others are welcome.
 
 ## What it can do
 

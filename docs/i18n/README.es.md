@@ -10,8 +10,9 @@ siguen siendo tuyos: tú sigues trabajando mientras un agente hace clic y escrib
 
 *Esto es una traducción. La versión de referencia es la inglesa.*
 
-Estado: versión temprana para Hyprland 0.57.2. Hasta ahora se ha probado en una máquina virtual con
-renderizado por software, no en tarjetas gráficas reales. Se agradecen los comentarios.
+Estado: versión temprana para Hyprland 0.57.2. Hasta ahora se ha probado en una máquina virtual
+y en un ordenador con gráficos AMD ([informe](../reports/hardware-radeon-780m-rx7600m.md)). Se agradecen
+otros [informes](../hardware.md).
 
 ## Qué puede hacer
 

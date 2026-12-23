@@ -4,6 +4,9 @@ The first run of [hardware.md](../hardware.md) on a real computer instead of the
 as the user `hyprmate-test` on a console of its own. Claude Code did not run any test in the owner's session.
 It found the causes below by reading the report and the code.
 
+> Added later: `viewer` was a mistake in the test and had passed in the virtual machine before. What became of
+> the three failures and the measurements is in [quality.md](../quality.md#on-a-real-computer).
+
 **Result:** 36 of 39 tests pass. One failure is a fault in the test. The other two need a run that collects
 more evidence.
 

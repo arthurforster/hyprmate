@@ -3,6 +3,7 @@
 import fcntl
 import os
 import struct
+import subprocess
 import time
 
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
@@ -74,10 +75,13 @@ class Human:
             self.kb.emit((EV_KEY, c, 0))
 
     def type(self, text):
-        # The kernel keeps 64 events, about 16 keys, for a Hyprland that is busy drawing.
-        for c in text:
+        for i, c in enumerate(text, 1):
             self.key(c)
             time.sleep(PAUSE)
+            # The kernel keeps 64 events, 16 keys, for a Hyprland that is busy drawing. Its answer shows that
+            # it is not any more.
+            if i % 8 == 0:
+                subprocess.run(["hyprctl", "version"], stdout=subprocess.DEVNULL, check=False)
 
     def close(self):
         self.kb.close()
