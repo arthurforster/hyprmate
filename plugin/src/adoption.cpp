@@ -54,9 +54,11 @@ static int64_t processAgeMs(pid_t pid) {
     return P ? ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - static_cast<int64_t>(P->start * 1000 / sysconf(_SC_CLK_TCK)) : 0;
 }
 
-// Programs that ask others to open something.
-static const std::set<std::string> LAUNCHERS = {"dex",      "exo-open", "flatpak",     "gio",  "gtk-launch", "gtk4-launch", "handlr",
-                                                "kde-open", "mimeo",    "systemd-run", "snap", "uwsm",       "uwsm-app",    "xdg-open"};
+// Programs that ask one that runs already to open a window, whose class can then be anything.
+static const std::set<std::string> LAUNCHERS = {
+    "dex",         "exo-open", "flatpak",  "gio",      "gtk-launch", "gtk4-launch", "handlr",     "kde-open", "mimeo", "snap",
+    "systemd-run", "uwsm",     "uwsm-app", "xdg-open", "alacritty",  "emacsclient", "footclient", "ghostty",  "kitty", "wezterm",
+};
 
 // Which agent caused this window? `full`: class and parent are known already.
 CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
@@ -100,7 +102,7 @@ CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
             continue;
         const auto SHORT = A->m_spawnStem.substr(0, A->m_spawnStem.find('-'));
         const bool NAMED = !cls.empty() && (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)));
-        // "xdg-open" says nothing about the window. Take it only if the human did not do anything
+        // These say nothing about the window. Take it only if the human did not do anything
         // since then that could have opened it.
         const bool ALONE = LAUNCHERS.contains(A->m_spawnStem) && std::max(m_lastHumanKey, m_lastHumanPointer) < A->m_spawnAt;
         if (NAMED || (ALONE && AGO < 6000))

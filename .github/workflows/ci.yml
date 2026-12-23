@@ -74,3 +74,4 @@ jobs:
       - run: python tests/translations.py
       - run: actionlint
       - run: shellcheck --shell=bash --exclude=SC2034,SC2154,SC2164 packaging/PKGBUILD
+      - run: shellcheck tests/hardware.sh

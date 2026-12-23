@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Own mouse, keyboard and picture for AI agents in a running Hyprland session (plugin and MCP server)"
 arch=('x86_64')
 url="https://github.com/arthurforster/hyprpointer"
-license=('MIT')
+license=('MIT AND BSD-3-Clause')
 # The plugin only loads into the Hyprland it was built against. This is not a versioned dependency on
 # purpose: it would block every system update that contains Hyprland. offhand.hook reminds instead.
 depends=('hyprland' 'pango' 'cairo' 'libxkbcommon' 'libxcb' 'glib2' 'glibc' 'libgcc' 'libstdc++')
@@ -44,4 +44,5 @@ package() {
   install -Dm755 plugin/build/offhand.so -t "$pkgdir/usr/lib/offhand/"
   install -Dm644 packaging/offhand.hook -t "$pkgdir/usr/share/libalpm/hooks/"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 driver/protocols/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.hyprland-protocols"
 }

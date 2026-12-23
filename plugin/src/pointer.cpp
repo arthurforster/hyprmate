@@ -33,8 +33,13 @@ CAgent::STarget CAgent::target(const Vector2D& g) const {
 }
 
 // Hyprland's own hit test skips windows depending on what the human looks at, so do our own.
+// A window that closes is unmapped at once, but its surface can live on for a while.
+bool CAgent::pointerSurfaceMapped() const {
+    return m_ptr.surf && m_ptr.surf->m_mapped;
+}
+
 CAgent::STarget CAgent::hit(const Vector2D& g) const {
-    if (!m_ptr.buttons.empty() && m_ptr.surf)
+    if (!m_ptr.buttons.empty() && pointerSurfaceMapped())
         return {.win = m_kbWin.lock(), .surf = m_ptr.surf.lock(), .origin = m_ptr.origin, .scale = m_ptr.scale};
 
     const auto& WINDOWS = Desktop::windowState()->windows();
@@ -100,7 +105,7 @@ void CAgent::pointTo(const STarget& t) {
         return;
     }
 
-    if (m_ptr.client != CLIENT || !m_ptr.surf)
+    if (m_ptr.client != CLIENT || !pointerSurfaceMapped())
         releasePointer();
 
     if (const auto OTHER = manager->agentOnClient(CLIENT, this, false))
@@ -384,7 +389,7 @@ Task CAgent::doDrag(const Args& a) {
             co_await sleep(AHEAD);
             if (m_ptr.lost)
                 throw SError{"busy", "the drag was interrupted because the user took over this application"};
-            if (!m_ptr.surf)
+            if (!pointerSurfaceMapped())
                 throw SError{"nowindow", "the window closed during the drag"};
         }
     }

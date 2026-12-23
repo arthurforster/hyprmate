@@ -23,9 +23,8 @@ Suitable are:
 
 - **a virtual machine** with a Hyprland session and one monitor. A crash then harms nothing, and a snapshot
   makes the start repeatable. If the graphics are rendered by the processor, set `SLOW=3` or higher.
-- **a second login on your computer**, for tests on a real graphics card: save your work, change to another
-  console with Ctrl+Alt+F3, log in as a separate test user and start Hyprland there. The tests only reach
-  the session on the visible console, so do not change back while they run.
+- **a second login on your computer**, for tests on a real graphics card. [hardware.md](hardware.md) does that
+  with a script. The tests only reach the session on the visible console, so do not change back while they run.
 
 ### Steps
 

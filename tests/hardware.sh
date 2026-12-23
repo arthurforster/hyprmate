@@ -1,0 +1,89 @@
+#!/bin/bash
+# Tests and measures Offhand on a real computer, in a session of its own. See docs/hardware.md.
+set -euo pipefail
+
+dir=/var/tmp/offhand-test
+user=offhand-test
+report=$dir/report
+
+# As yourself, in your normal session: builds everything and puts it where the test user can read it.
+prepare() {
+  cd "$(dirname "$(readlink -f "$0")")/.."
+  make -C plugin
+  cargo build --release --locked --manifest-path driver/Cargo.toml
+  mkdir -p "$dir"
+  install -m 755 plugin/build/offhand.so driver/target/release/offhand tests/hardware.sh "$dir/"
+  install -m 644 tests/*.{py,lua,html,conf} "$dir/"
+  git rev-parse HEAD >"$dir/commit"
+  chmod 755 "$dir"
+  echo "Ready. Next: sudo $dir/hardware.sh setup"
+}
+
+# As root: the test user, and its access to simulated input devices until the next restart.
+setup() {
+  id "$user" &>/dev/null || useradd --create-home "$user"
+  install -d -o "$user" "$report"
+  modprobe uinput
+  setfacl -m "u:$user:rw" /dev/uinput
+  echo "Set a password for the login on the other console:"
+  passwd "$user"
+  echo "Next: save your work, press Ctrl+Alt+F3, log in as $user and enter: $dir/hardware.sh start"
+}
+
+# As the test user, on another console.
+start() {
+  [[ $(id -un) == "$user" ]] || { echo "Only for the user $user, never in your own session." >&2; exit 1; }
+  rm -rf "${report:?}"/*
+  # Not with start-hyprland: it would start another session after a crash.
+  Hyprland --config "$dir/hardware.lua" &>"$report/hyprland-output.txt" || true
+  cp ~/.cache/hyprland/hyprlandCrashReport*.txt "$report/" 2>/dev/null || true
+  chmod -R a+rX "$report"
+  echo "Done. Log out with 'exit' and go back with Ctrl+Alt+F1 or F2. The report is in $report"
+}
+
+# Nothing that identifies the computer: no serial numbers, no host name.
+system() {
+  echo "offhand $(cat "$dir/commit")"
+  hyprctl version | head -1
+  echo "kernel $(uname -r)"
+  grep -m1 "model name" /proc/cpuinfo | sed 's/.*: //'
+  lspci -k | grep -EA3 "VGA|3D|Display" | grep -E "VGA|3D|Display|driver in use"
+  pacman -Q mesa nvidia-utils 2>/dev/null || true
+  hyprctl -j monitors all | python3 -c 'import json, sys
+for m in json.load(sys.stdin): print(*(f"{k}={m[k]}" for k in ("name", "width", "height", "refreshRate", "scale", "transform", "vrr", "currentFormat")))'
+}
+
+one_monitor() {
+  hyprctl -j monitors | python3 -c 'import json, sys
+for m in json.load(sys.stdin)[1:]: print(m["name"])' | while read -r name; do
+    hyprctl eval "hl.monitor({ output = \"$name\", disabled = true })"
+  done
+}
+
+# Started by the session itself.
+inside() {
+  export OFFHAND=$dir/offhand OFFHAND_PLUGIN=$dir/offhand.so PYTHONDONTWRITEBYTECODE=1
+  cd "$dir"
+  sleep 3
+  system &>"$report/system.txt" || true
+  {
+    hyprctl plugin load "$OFFHAND_PLUGIN"
+    "$OFFHAND" doctor
+  } &>"$report/doctor.txt" || true
+  timeout 300 python3 latency.py &>"$report/latency.txt" || echo "exit code $?" >>"$report/latency.txt"
+  one_monitor &>/dev/null || true
+  timeout 1500 python3 run.py &>"$report/tests.txt" || echo "exit code $?" >>"$report/tests.txt"
+  hyprctl dispatch 'hl.dsp.exit()'
+}
+
+# As root: removes everything again.
+cleanup() {
+  userdel --remove "$user" || true
+  setfacl -x "u:$user" /dev/uinput || true
+  rm -rf "$dir"
+}
+
+case ${1-} in
+  prepare | setup | start | inside | cleanup) "$1" ;;
+  *) echo "usage: $0 prepare | setup | start | cleanup   (see docs/hardware.md)" >&2; exit 2 ;;
+esac

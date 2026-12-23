@@ -350,12 +350,14 @@ def browser(s, command):
 
 @test
 def chromium(s):
+    need("chromium")
     options = "--no-sandbox --test-type --no-first-run --ozone-platform=wayland"
     browser(s, f"chromium {options} --user-data-dir={s.dir}/profile --app=")
 
 
 @test
 def firefox(s):
+    need("firefox")
     os.mkdir(f"{s.dir}/profile")
     with open(f"{s.dir}/profile/user.js", "w") as f:
         f.write('user_pref("browser.aboutwelcome.enabled", false);\nuser_pref("datareporting.policy.dataSubmissionEnabled", false);\n')
@@ -365,6 +367,7 @@ def firefox(s):
 @test
 def qt(s):
     """A Qt editor: text, a shortcut, the menu of the right mouse button."""
+    need("featherpad")
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
     a = s.agent("one", 2)
     with open(f"{s.dir}/note.txt", "w") as f:
@@ -387,6 +390,7 @@ def qt(s):
 @test
 def locked(s):
     """While the screen is locked agents can neither act nor read titles."""
+    need("hyprlock")
     a = s.agent("one", 2)
     a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
     w = window(a, "robot")
@@ -978,6 +982,12 @@ class Picture:
         return sum(all(abs(a - b) < 12 for a, b in zip(spot, color, strict=True)) for spot in spots) / len(spots)
 
 
+def need(*programs):
+    for p in programs:
+        if not shutil.which(p):
+            raise unittest.SkipTest(f"{p} is not installed")
+
+
 def offhand():
     program = os.environ.get("OFFHAND", "offhand")
     if not shutil.which(program):
@@ -1033,6 +1043,7 @@ def program(s):
 @test
 def viewer(s):
     """`offhand shot`, `view` and `record` of a hidden workspace."""
+    need("ffmpeg")
     green, run = (32, 160, 64), offhand()
     a = s.agent("one", 2)
     a.do("spawn", cmd=colored(s, "green", green))

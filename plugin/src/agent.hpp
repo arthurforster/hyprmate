@@ -155,7 +155,8 @@ namespace Offhand {
 
         STarget                 hit(const Vector2D& global) const;
         STarget                 target(const Vector2D& global) const; // same, but throws if there is nothing
-        void                    pointTo(const STarget& t);            // which is under m_pos
+        bool                    pointerSurfaceMapped() const;
+        void                    pointTo(const STarget& t); // which is under m_pos
         void                    sendMotion();
         void                    releasePointer(bool humanEntered = false);
         void                    setPos(const Vector2D& p);
