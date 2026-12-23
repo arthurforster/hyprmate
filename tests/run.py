@@ -447,8 +447,12 @@ def browser(s, command):
     time.sleep(SLOW)
     s.human.type("types\n")  # the open drop-down must survive this
     a.do("key", keys="Down Down Return")
+    until(lambda: state()["choice"] == "three", "drop-down", 15)  # the first one takes Firefox long
+    a.do("click", **at(100, 90))
+    time.sleep(SLOW)
+    a.do("key", keys="Up Return")
     a.do("scroll", **at(500, 300), dy=5)  # at once: must not get lost while the drop-down closes
-    until(lambda: state()["choice"] == "three", "drop-down")
+    until(lambda: state()["choice"] == "two", "second choice")
     until(lambda: state()["scrolled"], "scrolled")
     assert state()["trusted"], "untrusted events"
     s.expect("human", "human types\n")
