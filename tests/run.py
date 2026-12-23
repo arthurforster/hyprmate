@@ -815,7 +815,7 @@ def late_menu(s):
 @test
 def watching(s):
     """A connection that only watches learns when the workspace is shown and hidden."""
-    s.agent("one", 2)
+    a = s.agent("one", 2)
     w = Agent(hello=False)
     s.agents.append(w)
     w.do("watch", ws=2)
@@ -825,6 +825,9 @@ def watching(s):
             lambda v=visible: w.do("status") and [e["visible"] for kind, e in w.events if kind == "geometry"][-1:] == [v],
             f"visible={visible}",
         )
+        for shape in ("box", "circle", "arrow"):
+            a.do("mark", x=100, y=100, text="note", shape=shape, ms=500 * SLOW)
+        a.do("move", x=300, y=300)
 
 
 @test
