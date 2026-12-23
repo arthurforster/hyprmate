@@ -4,7 +4,7 @@
 
 struct wl_event_source;
 
-namespace HP {
+namespace Offhand {
     // A connected socket. Becomes an agent with `hello`, or a read-only observer with `watch`.
     class CConnection : public IPeer {
       public:

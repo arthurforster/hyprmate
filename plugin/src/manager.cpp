@@ -19,7 +19,7 @@
 #include <hyprland/src/state/workspace/Resolver.hpp>
 #include <hyprland/src/state/workspace/State.hpp>
 
-using namespace HP;
+using namespace Offhand;
 using namespace Desktop::View;
 
 // ---------------------------------------------------------------- connection
@@ -184,7 +184,7 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
             }
         }
         m_agent = std::make_unique<CAgent>(this, name, CHyprColor(0xff000000ull | rgb));
-        send(std::format("{} ok proto=1 version={} name={} color={:06x}", id, HYPRPOINTER_VERSION, encode(name), rgb));
+        send(std::format("{} ok proto=1 version={} name={} color={:06x}", id, OFFHAND_VERSION, encode(name), rgb));
         return;
     }
     if (cmd == "status") {
@@ -329,7 +329,7 @@ CManager::~CManager() {
 }
 
 void CManager::openSocket() {
-    m_socketPath = g_pCompositor->m_instancePath + "/.hyprpointer.sock";
+    m_socketPath = g_pCompositor->m_instancePath + "/.offhand.sock";
     sockaddr_un addr{.sun_family = AF_UNIX};
     if (m_socketPath.size() >= sizeof(addr.sun_path))
         throw std::runtime_error("socket path too long");
@@ -405,7 +405,7 @@ void CManager::stop() {
     }
     for (const auto& C : m_connections)
         C->send("* stopped");
-    HyprlandAPI::addNotification(handle, "hyprpointer: all agents stopped", CHyprColor(0xffff7a59), 3000);
+    HyprlandAPI::addNotification(handle, "offhand: all agents stopped", CHyprColor(0xffff7a59), 3000);
 }
 
 void CManager::resume() {
@@ -414,11 +414,11 @@ void CManager::resume() {
     m_stopped = false;
     for (const auto& C : m_connections)
         C->send("* resumed");
-    HyprlandAPI::addNotification(handle, "hyprpointer: agents may continue", CHyprColor(0xff43d17c), 3000);
+    HyprlandAPI::addNotification(handle, "offhand: agents may continue", CHyprColor(0xff43d17c), 3000);
 }
 
 std::string CManager::status() const {
-    std::string out = std::format("hyprpointer {} ({})\n", HYPRPOINTER_VERSION, m_stopped ? "stopped" : "running");
+    std::string out = std::format("offhand {} ({})\n", OFFHAND_VERSION, m_stopped ? "stopped" : "running");
     for (const auto* A : agents())
         out += std::format("agent {}: workspace {}{}\n", A->m_name, A->m_ws ? A->m_ws->addressableName() : "-", A->busy() ? ", working" : "");
     return out;

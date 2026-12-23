@@ -47,7 +47,7 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 
-namespace HP {
+namespace Offhand {
     inline HANDLE handle = nullptr;
 
     using Clock = std::chrono::steady_clock;

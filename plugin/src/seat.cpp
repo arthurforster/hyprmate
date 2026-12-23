@@ -1,7 +1,7 @@
 #include "seat.hpp"
 #include "keymap.hpp"
 
-using namespace HP;
+using namespace Offhand;
 
 constexpr double NOTCH = 15.0; // what libinput reports for one wheel click
 

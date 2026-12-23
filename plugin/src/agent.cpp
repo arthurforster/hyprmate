@@ -15,12 +15,12 @@
 #include <hyprland/src/state/workspace/Resolver.hpp>
 #include <hyprland/src/state/workspace/State.hpp>
 
-using namespace HP;
+using namespace Offhand;
 using namespace Desktop::View;
 
 // ---------------------------------------------------------------- helpers
 
-std::string HP::encode(const std::string& s) {
+std::string Offhand::encode(const std::string& s) {
     std::string out;
     out.reserve(s.size());
     for (const unsigned char C : s) {
@@ -32,7 +32,7 @@ std::string HP::encode(const std::string& s) {
     return out;
 }
 
-std::string HP::num(double v) {
+std::string Offhand::num(double v) {
     auto s = std::format("{:.2f}", v);
     while (s.back() == '0')
         s.pop_back();
@@ -545,33 +545,37 @@ Task CAgent::doClick(const Args& a) {
     const auto MODS   = argMods(a);
     const int  COUNT  = std::clamp<int>(argNum(a, "count", 1), 1, 3);
 
-    co_await       hover(TO);
-    const uint32_t BASE = nowMs();
-    for (int i = 0; i < COUNT; ++i) {
-        auto t = hit(TO);
-        if (!t.surf)
-            throw SError{"nowindow", "the window disappeared"};
-        co_await clientFree(t.surf->client());
-        setKbWindow(t.win);
-        co_await ensureKeyboard();
-        t = hit(TO);
-        if (!t.surf)
-            throw SError{"nowindow", "the window disappeared"};
-        pointTo(t);
-        changeMods(m_mods, MODS);
-        Seat::timeOverride = COUNT > 1 ? BASE + i * 60 : 0;
-        press(BUTTON, t);
-        Seat::timeOverride = 0;
-        // In a client shared with the human the click must be over before their mouse moves.
-        if (!m_ptr.borrowed) {
-            co_await sleep(10);
+    co_await hover(TO);
+    auto t = hit(TO);
+    if (!t.surf)
+        throw SError{"nowindow", "the window disappeared"};
+    co_await clientFree(t.surf->client());
+    setKbWindow(t.win);
+    co_await ensureKeyboard();
+    t = hit(TO);
+    if (!t.surf)
+        throw SError{"nowindow", "the window disappeared"};
+    pointTo(t);
+    changeMods(m_mods, MODS);
+
+    if (COUNT > 1 || m_ptr.borrowed) {
+        // In one go: a client shared with the human must see the end of the click before their mouse
+        // moves, and a double click must stay one however busy the machine is.
+        const uint32_t NOW = nowMs();
+        for (int i = 0; i < COUNT; ++i) {
+            Seat::timeOverride = NOW + i * 20;
+            press(BUTTON, t);
+            Seat::timeOverride = NOW + i * 20 + 10;
+            unpress(BUTTON);
         }
-        Seat::timeOverride = COUNT > 1 ? BASE + i * 60 + 20 : 0;
-        unpress(BUTTON);
         Seat::timeOverride = 0;
         changeMods(m_mods, 0);
-        if (i + 1 < COUNT)
-            co_await sleep(30);
+        co_await sleep(COUNT * 20); // the time stamps are in the past again
+    } else {
+        press(BUTTON, t);
+        co_await sleep(10);
+        unpress(BUTTON);
+        changeMods(m_mods, 0);
     }
     m_result += std::format(" win=0x{:x}", reinterpret_cast<uintptr_t>(m_kbWin.get()));
 }

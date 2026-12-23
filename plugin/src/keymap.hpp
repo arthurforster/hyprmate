@@ -3,7 +3,7 @@
 #include "common.hpp"
 #include <xkbcommon/xkbcommon.h>
 
-namespace HP {
+namespace Offhand {
     // The keymap agents type with: a US layout (independent of the user's one) where rarely used
     // keys are filled on demand with characters the layout does not have.
     class CAgentKeymap {

@@ -54,7 +54,7 @@ class Session:
     """Windows and files of one test."""
 
     def __init__(self, human):
-        self.human, self.dir, self.agents, self.procs = human, tempfile.mkdtemp(prefix="hyprpointer-"), [], []
+        self.human, self.dir, self.agents, self.procs = human, tempfile.mkdtemp(prefix="offhand-"), [], []
 
     def file(self, name):
         try:
@@ -373,7 +373,7 @@ def stop_and_resume(s):
     a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
     window(a, "robot")
     pending = a.send("type", text="x" * 20000)
-    ctl("hyprpointer", "stop")
+    ctl("offhand", "stop")
     ok, reply, _ = a.wait(pending)
     assert not ok and reply["code"] == "stopped", reply
     try:
@@ -381,7 +381,7 @@ def stop_and_resume(s):
         raise AssertionError("typed while stopped")
     except AgentError as e:
         equal(e.code, "stopped")
-    ctl("hyprpointer", "resume")
+    ctl("offhand", "resume")
     a.do("key", keys="Return")
 
 

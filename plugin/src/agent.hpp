@@ -3,7 +3,7 @@
 #include "common.hpp"
 #include "task.hpp"
 
-namespace HP {
+namespace Offhand {
     using Args = std::map<std::string, std::string>;
 
     std::string encode(const std::string& s);

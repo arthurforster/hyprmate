@@ -1,8 +1,8 @@
-# hyprpointer control protocol (version 1)
+# offhand control protocol (version 1)
 
 The compositor plugin listens on a Unix stream socket:
 
-    $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.hyprpointer.sock   (mode 0600)
+    $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.offhand.sock   (mode 0600)
 
 **One connection is one agent.** The agent appears on `hello`, and disappears
 (buttons released, focus handed back, workspace released) when the connection closes.
@@ -32,8 +32,8 @@ pixel has; captured frames are in physical pixels (`px_w` x `px_h`).
 
 | command | arguments | reply / notes |
 |---|---|---|
-| `hello` | `name`, `color` (`rrggbb`, optional), `proto=1` | `proto version color` |
-| `claim` | `ws` (any Hyprland workspace selector: `2`, `name:web`, `special:ai`, `empty`), `monitor` (optional name, only used if the workspace must be created) | `ws` (addressable name) `label` (display name) `monitor w h px_w px_h scale transform visible`. Creates the workspace if needed without showing it. A workspace belongs to at most one agent: else `err code=claimed`. Claiming another workspace releases the previous one. |
+| `hello` | `name`, `color` (`rrggbb`, optional), `proto=1` | `proto version name color`. A name that is taken gets a number (`claude 2`). |
+| `claim` | `ws` (any Hyprland workspace selector: `2`, `name:web`, `special:ai`, `empty`), `monitor` (optional name, only used if the workspace must be created) | `ws` (addressable name) `label` (display name) `monitor w h px_w px_h scale transform visible`. Creates the workspace if needed without showing it. A workspace belongs to at most one agent: else `err code=claimed`. Claiming another workspace releases the previous one. `empty` is Hyprland's idea of empty and may be the workspace the human is looking at. |
 | `release` | | gives the workspace back |
 | `info` | | same reply as `claim`, plus `x y` (agent pointer), `user_here` (0/1) |
 | `windows` | | one row per window on the workspace, top-most first: `addr class title x y w h floating fullscreen xwayland pid focused` (`focused`: agent's keyboard focus) |
@@ -68,6 +68,9 @@ outside the monitor · `busy` the human holds a button or X11 focus the action n
 unknown key name · `noworkspace` bad workspace selector · `failed` other.
 
 ## Events
+
+`user`, `geometry`, `stopped` and `resumed` are sent to every agent, the others only after
+`subscribe` or `watch`.
 
 | event | values |
 |---|---|
