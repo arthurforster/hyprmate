@@ -1,0 +1,233 @@
+# Offhand
+
+Offhand gibt KI-Agenten eine eigene Maus, eine eigene Tastatur und ein Live-Bild in deiner laufenden
+[Hyprland](https://hypr.land)-Sitzung, jedem auf einem eigenen Workspace. Deine Maus, deine Tastatur und
+dein Fokus bleiben bei dir: Du arbeitest weiter, während ein Agent woanders klickt und tippt.
+
+[English version](README.md)
+
+Stand: frühe Version für Hyprland 0.57.2. Bisher in einer virtuellen Maschine mit Software-Grafik
+getestet, noch nicht auf echten Grafikkarten. Rückmeldungen sind willkommen.
+
+## Was es kann
+
+- Klicken, ziehen, scrollen, beliebigen Unicode-Text tippen und Tastenkombinationen drücken, auf einem
+  Workspace, der nicht sichtbar sein muss
+- Nach jedem Schritt ein Bild liefern, für kleine Schrift auch Ausschnitte in voller Auflösung
+- Mit den Programmen arbeiten, die du ohnehin nutzt: Wayland- und X11-Fenster samt Menüs und
+  Auswahllisten
+- Mehrere Agenten gleichzeitig, jeder auf einem Workspace, mit eigenem farbigem Zeiger und Namen
+- Dir Vorrang lassen: Benutzt du selbst den Workspace eines Agenten, wartet er, bis du fertig bist
+- Dir etwas mit Rahmen, Kreis oder Pfeil auf dem Bildschirm zeigen
+- Alle Agenten mit einer Taste anhalten
+- Einen Workspace live in einem Fenster zeigen (`offhand view`), aufnehmen (`offhand record`) oder als
+  Bild speichern (`offhand shot`)
+
+Es besteht aus einem Hyprland-Plugin und einem Programm, `offhand`. Das Programm ist ein
+[MCP](https://modelcontextprotocol.io)-Server für Claude Code und jeden anderen MCP-Client.
+
+## Vergleich mit anderen Wegen
+
+| | Offhand | Eingabewerkzeuge (ydotool, wtype) | Verschachtelter Compositor oder VM |
+|---|---|---|---|
+| Du kannst nebenher weiterarbeiten | ja | nein, sie bedienen deinen Zeiger oder dein aktives Fenster | ja |
+| Nutzt deine offenen Fenster und Anmeldungen | ja | ja | nein, Programme werden eigens gestartet |
+| Agent ist von deiner Sitzung getrennt | nein | nein | teilweise, bei einer VM ganz |
+| Läuft mit anderen Compositoren | nein | ja | ja |
+| Übersteht ein Hyprland-Update | nein, das Plugin muss neu gebaut werden | ja | ja |
+| Ein Fehler kann deine Sitzung abstürzen lassen | ja, es ist ein Plugin | nein | nein |
+
+## Voraussetzungen
+
+- Hyprland **0.57.2**, genau diese Version
+- Arch Linux, CachyOS oder eine andere Distribution mit Compiler, Rust 1.88 oder neuer und den
+  Hyprland-Headern
+- `ffmpeg`, nur für `offhand record`
+
+## Installation
+
+Nimm **einen** der beiden Wege. Ein Hyprland-Plugin ist Code, der in deinem Desktop läuft. Lies ihn also
+vorher oder vertraue dem Autor.
+
+### Als Paket (Arch, CachyOS)
+
+Installiert beide Teile. Das Paket ist noch nicht im AUR, deshalb baust du es aus diesem Repository:
+
+```sh
+sudo pacman -S --needed base-devel git
+git clone https://github.com/arthurforster/hyprpointer.git offhand
+cd offhand/packaging
+makepkg -si
+```
+
+Dann kommt diese Zeile in deine Hyprland-Konfiguration, `~/.config/hypr/hyprland.lua`. Das Plugin wird
+geladen, sobald du die Datei speicherst, und danach bei jeder Anmeldung.
+
+```lua
+hl.plugin.load("/usr/lib/offhand/offhand.so")
+```
+
+### Mit hyprpm
+
+```sh
+sudo pacman -S --needed base-devel git rust hyprpm
+hyprpm update
+hyprpm add https://github.com/arthurforster/hyprpointer
+hyprpm enable offhand
+cargo install --locked --git https://github.com/arthurforster/hyprpointer offhand
+```
+
+`cargo` legt das Programm in `~/.cargo/bin` ab, dieser Ordner muss in deinem `PATH` stehen. Damit das
+Plugin bei jeder Anmeldung geladen wird, kommt in `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
+```
+
+### Prüfen
+
+```sh
+offhand doctor
+```
+
+Das nennt alles, was fehlt, und wie du es behebst.
+
+### Nach einem Hyprland-Update
+
+Ein Plugin passt nur zu der Hyprland-Version, für die es gebaut wurde. Nach einem Update lädt Hyprland das
+alte nicht mehr und meldet das. Deiner Sitzung schadet das nicht, aber Agenten können erst wieder
+arbeiten, wenn du es neu gebaut hast:
+
+- Paket: `git pull` im geklonten Ordner, dann `makepkg -Cfsi` in `packaging`
+- hyprpm: `hyprpm update`
+
+Danach einmal ab- und wieder anmelden. Hat das neue Hyprland etwas geändert, was das Plugin braucht,
+schlägt der Bau fehl, bis es eine neue Version von Offhand gibt.
+
+## Verbinden
+
+Claude Code, für alle deine Projekte:
+
+```sh
+claude mcp add --scope user offhand -- offhand mcp
+```
+
+Jeder andere MCP-Client: `offhand mcp` als stdio-Server starten.
+
+## Erste Schritte
+
+Starte eine neue Claude-Code-Sitzung und gib einen Auftrag:
+
+> Nimm offhand: Öffne auf einem leeren Workspace einen Texteditor, schreib ein kurzes Gedicht und zeig mir
+> das Ergebnis.
+
+> Schau dir auf Workspace 2 das offene Fenster an und sag mir, was darin steht.
+
+Claude Code fragt vor jedem Werkzeug nach, bis du es erlaubst. Zum Zuschauen startest du `offhand view` in
+einem Terminal oder wechselst einfach auf den Workspace.
+
+Für das Web gibst du jedem Agenten am besten ein eigenes Browserprofil. Sonst öffnet sich die Seite
+womöglich in dem Browser, den du gerade benutzt:
+
+> Nimm offhand auf einem leeren Workspace, starte
+> `chromium --user-data-dir=$HOME/.local/share/offhand/chromium` und sieh nach, wie das Wetter wird.
+
+## Stopptaste
+
+Das kommt in `~/.config/hypr/hyprland.lua`. Die Taste hält alle Agenten sofort an und lässt alles los, was
+sie gerade gedrückt halten. Noch einmal gedrückt, dürfen sie weitermachen.
+
+```lua
+hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.offhand.toggle() end)
+```
+
+Es gibt auch `hl.plugin.offhand.stop()` und `hl.plugin.offhand.resume()`, und im Terminal `offhand stop`
+und `offhand resume`. Programme, die ein Agent gestartet hat, laufen weiter.
+
+Hyprland 0.57 liest die alte `hyprland.conf` nicht mehr, deshalb gibt es nur die Lua-Form.
+
+## Einstellungen
+
+Plugin, in `hyprland.lua`, hier mit den Vorgabewerten:
+
+```lua
+if hl.plugin.offhand then
+    hl.config({ plugin = { offhand = {
+        glide_ms    = 140,  -- so lange gleitet ein sichtbarer Zeiger über 600 px, 0 = springen
+        grace_ms    = 1200, -- so lange wartet ein Agent, nachdem du seinen Workspace benutzt hast
+        show_cursor = 1,    -- die Zeiger der Agenten zeichnen
+        show_label  = 1,    -- mit ihren Namen
+        cursor_size = 26,
+    } } })
+end
+```
+
+Hast du `ecosystem.enforce_permissions` eingeschaltet, brauchen das Plugin und die Bilder Regeln (mit
+hyprpm und cargo die Pfade anpassen) und einen Neustart von Hyprland:
+
+```lua
+hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
+hl.permission("/usr/bin/offhand", "screencopy", "allow")
+```
+
+`offhand mcp` kennt `--max-edge N` (längste Seite der Bilder, Vorgabe 1568, 0 = volle Größe),
+`--quality N` (JPEG, Vorgabe 80) und `--everything` (Bilder mit Hintergrund, Leisten und
+Benachrichtigungen). Kleinere Bilder kosten weniger Tokens. `offhand --help` zeigt alle Befehle.
+
+## So funktioniert es
+
+```mermaid
+flowchart LR
+    You([Deine Maus und Tastatur]) --> Yours[Deine Fenster]
+    Agent[Claude Code oder ein anderer MCP-Client] <-->|MCP| Driver[offhand mcp]
+    subgraph Hyprland
+        Yours
+        Plugin[Offhand-Plugin] -->|eigener Zeiger, eigene Tastatur| Theirs[Fenster auf dem Workspace des Agenten]
+    end
+    Driver -->|Unix-Socket| Plugin
+    Theirs -->|Bilder| Driver
+```
+
+Das Plugin schickt Maus- und Tastaturereignisse direkt an die Fenster auf dem Workspace des Agenten, ohne
+Zeiger und Fokus der Sitzung zu bewegen. Es meldet auch, wann die Fenster fertig gezeichnet haben. So macht
+das Programm das nächste Bild im richtigen Moment, statt eine feste Zeit zu warten. Passiert nichts, wird
+auch nichts aufgenommen. Das [Protokoll](docs/protocol.md) zwischen beiden Teilen ist dokumentiert
+(englisch).
+
+## Grenzen
+
+- **Zwischenablage:** Es gibt nur eine. Kopiert ein Agent etwas, ändert sich auch deine.
+- **Ziehen und Ablegen** von einem Programm in ein anderes können Agenten nicht. Ziehen innerhalb eines
+  Fensters geht.
+- **X11-Programme** teilen sich einen einzigen Tastaturfokus. Bist du in einem anderen X11-Fenster, kann
+  ein Agent nicht in seines tippen und muss warten.
+- **Dasselbe Programm für dich und einen Agenten:** Gehören beide Fenster zu einem Prozess, verliert der
+  Agent Hover-Effekte, sobald du die Maus bewegst. Getrennte Browserprofile vermeiden das.
+- **Der Bildschirm muss an sein.** Ist er abgeschaltet (DPMS), gibt es keine Bilder.
+- **Eine gesperrte Sitzung** können Agenten nicht benutzen.
+- **Tempo:** Die meiste Zeit braucht das KI-Modell zum Nachdenken, nicht Offhand. Das Modell bekommt
+  einzelne Bilder, das Live-Video ist für Menschen.
+
+## Sicherheit
+
+- **Ein Agent handelt als du.** Er kann jedes Programm mit deinen Rechten starten und an alles heran, woran
+  deine Programme herankommen. Offhand schottet nichts ab. Nimm für Aufgaben, denen du nicht traust, eine
+  virtuelle Maschine oder ein eigenes Benutzerkonto.
+- **Bilder verlassen deinen Rechner.** Bilder vom Workspace des Agenten, Fenstertitel und getippter Text
+  gehen an deinen KI-Anbieter. Offhand selbst baut keine Netzwerkverbindungen auf.
+- **Text auf dem Bildschirm kann versuchen, dem Agenten Befehle zu geben.** Offhand sagt dem Modell, dass
+  es solchen Text nur als Inhalt behandeln soll, eine Garantie ist das nicht. Sei vorsichtig bei Webseiten
+  und E-Mails und lass die Rückfragen deines MCP-Clients eingeschaltet.
+- **Das Plugin läuft in Hyprland.** Ein Fehler darin kann deine Sitzung abstürzen lassen.
+- **Der Steuer-Socket** ist nur für deinen Benutzer offen (Modus 0600). Jedes Programm deines Benutzers kann
+  ihn verwenden.
+
+Sicherheitsprobleme bitte so melden, wie es in [SECURITY.md](SECURITY.md) steht.
+
+## Mehr
+
+Auf Englisch: [Protokoll](docs/protocol.md) · [Testen](docs/testing.md) · [Mitmachen](CONTRIBUTING.md) ·
+[Änderungen](CHANGELOG.md)
+
+Lizenz: [MIT](LICENSE). Das Programm nutzt `jpeg-encoder`, das zum Teil auf der Arbeit der Independent
+JPEG Group beruht.

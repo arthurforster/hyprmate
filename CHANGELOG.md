@@ -1,0 +1,17 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+Will become 0.1.0, the first version, for Hyprland 0.57.2.
+
+### Added
+
+- Hyprland plugin: a pointer and keyboard of its own for every agent, bound to one workspace, visible or
+  not, with priority for the user and a stop key
+- `offhand mcp`: MCP server with the tools `attach`, `look`, `act`, `launch`, `windows`, `annotate`,
+  `detach` and `status`
+- `offhand view`, `record` and `shot`: live window, video and picture of a workspace
+- `offhand status`, `stop`, `resume` and `doctor`

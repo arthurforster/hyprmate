@@ -15,10 +15,10 @@ OBJ := $(SRC:src/%.cpp=$(BUILD)/%.o)
 all: $(BUILD)/offhand.so
 
 $(BUILD)/offhand.so: $(OBJ)
-	$(CXX) $(CXXFLAGS) -shared -o $@ $^ $(LIBS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -shared -o $@ $^ $(LIBS)
 
 $(BUILD)/%.o: src/%.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) $(FLAGS) -MMD -MP -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(FLAGS) -MD -MP -c -o $@ $<
 
 $(BUILD):
 	mkdir -p $@

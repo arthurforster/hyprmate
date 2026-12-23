@@ -1,0 +1,46 @@
+# Contributing
+
+Bug reports and small, focused pull requests are welcome. For larger changes please open an issue first.
+
+| Folder | Content |
+|---|---|
+| `plugin/` | the Hyprland plugin, C++ |
+| `driver/` | the program `offhand`: MCP server, viewer, recorder, command line, Rust |
+| `tests/` | end-to-end tests in a real Hyprland session, Python |
+| `docs/` | [protocol](docs/protocol.md) between plugin and driver, [testing](docs/testing.md) |
+| `packaging/` | Arch package |
+
+## Build
+
+On Arch Linux: `sudo pacman -S --needed base-devel git rust hyprland`, for the checks below also
+`clang cargo-deny ruff`
+
+```sh
+make -C plugin                                              # plugin/build/offhand.so
+cargo build --release --manifest-path driver/Cargo.toml     # driver/target/release/offhand
+```
+
+Try a plugin in a virtual machine first, not in the session you work in: a mistake crashes the whole session.
+
+## Before a pull request
+
+These checks also run in CI, see [ci.yml](.github/workflows/ci.yml):
+
+```sh
+make -C plugin CXXFLAGS="-O2 -Werror"
+clang-format -i plugin/src/*
+cd driver
+cargo fmt
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo deny check
+cd ..
+ruff check
+```
+
+CI also runs clang-tidy, shellcheck and actionlint. The [end-to-end tests](docs/testing.md) need a real
+Hyprland session, so please run them yourself when you change the plugin, and say so in the pull request.
+
+A change to the messages between plugin and driver also belongs in [docs/protocol.md](docs/protocol.md), a
+change users notice in [CHANGELOG.md](CHANGELOG.md). Your contribution is published under the
+[MIT license](LICENSE).

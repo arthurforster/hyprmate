@@ -1,0 +1,22 @@
+# The style of Hyprland itself, reduced to what differs from LLVM.
+BasedOnStyle: LLVM
+ColumnLimit: 180
+IndentWidth: 4
+AccessModifierOffset: -2
+AlignConsecutiveAssignments: true
+AlignConsecutiveDeclarations: AcrossEmptyLines
+AlignOperands: DontAlign
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortEnumsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+BreakBeforeTernaryOperators: false
+BreakConstructorInitializers: AfterColon
+BreakTemplateDeclarations: Yes
+FixNamespaceComments: false
+IndentCaseLabels: true
+NamespaceIndentation: All
+PointerAlignment: Left
+ReflowComments: Never
+SortIncludes: Never
+SortUsingDeclarations: Never

@@ -1,0 +1,47 @@
+# Maintainer: Arthur Forster
+pkgname=offhand-git
+pkgver=0.1.0.r4.gdea66b1
+pkgrel=1
+pkgdesc="Own mouse, keyboard and picture for AI agents in a running Hyprland session (plugin and MCP server)"
+arch=('x86_64')
+url="https://github.com/arthurforster/hyprpointer"
+license=('MIT')
+# The plugin only loads into the Hyprland it was built against. This is not a versioned dependency on
+# purpose: it would block every system update that contains Hyprland. offhand.hook reminds instead.
+depends=('hyprland' 'pango' 'cairo' 'libxkbcommon' 'glib2' 'glibc' 'libgcc' 'libstdc++')
+makedepends=('git' 'rust')
+optdepends=('ffmpeg: offhand record')
+provides=("${pkgname%-git}")
+conflicts=("${pkgname%-git}")
+source=("${pkgname%-git}::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "${pkgname%-git}"
+  printf '%s.r%s.g%s' "$(sed -n 's/^version = "\(.*\)"/\1/p' driver/Cargo.toml)" \
+    "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "${pkgname%-git}/driver"
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "${pkgname%-git}"
+  make -C plugin
+  cargo build --manifest-path driver/Cargo.toml --target-dir driver/target --release --frozen
+}
+
+check() {
+  cd "${pkgname%-git}"
+  cargo test --manifest-path driver/Cargo.toml --target-dir driver/target --frozen
+}
+
+package() {
+  cd "${pkgname%-git}"
+  install -Dm755 driver/target/release/offhand -t "$pkgdir/usr/bin/"
+  install -Dm755 plugin/build/offhand.so -t "$pkgdir/usr/lib/offhand/"
+  install -Dm644 packaging/offhand.hook -t "$pkgdir/usr/share/libalpm/hooks/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

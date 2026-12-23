@@ -1,0 +1,6 @@
+__pycache__/
+
+# makepkg in packaging/
+/packaging/*
+!/packaging/PKGBUILD
+!/packaging/offhand.hook
