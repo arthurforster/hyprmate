@@ -827,7 +827,6 @@ def watching(s):
         )
         for shape in ("box", "circle", "arrow"):
             a.do("mark", x=100, y=100, text="note", shape=shape, ms=500 * SLOW)
-        a.do("move", x=300, y=300)
 
 
 @test
