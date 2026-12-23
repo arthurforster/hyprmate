@@ -22,6 +22,9 @@ that is not `A-Z a-z 0-9 - _ . ~ / : ,` is written `%XX`.
 Commands of one connection are queued and run strictly in order. They may be sent
 without waiting for replies (pipelining). `stop` and `cancel` skip the queue.
 
+Limits: 64 connections, 256 waiting commands per connection (more fail with `failed`), 1 MiB per
+line. A client that leaves more than 8 MiB of replies unread is disconnected.
+
 ## Coordinates
 
 All coordinates are **logical pixels relative to the top-left corner of the claimed
@@ -38,7 +41,7 @@ pixel has; captured frames are in physical pixels (`px_w` x `px_h`).
 | `info` | | same reply as `claim`, plus `x y` (agent pointer), `user_here` (0/1) |
 | `windows` | | one row per window on the workspace, top-most first: `addr class title x y w h floating fullscreen xwayland pid focused` (`focused`: agent's keyboard focus) |
 | `move` | `x y` | hover |
-| `click` | `x y`, `button` (`left` `right` `middle` `back` `forward`), `count` (1..3), `mods` (`ctrl+shift`) | |
+| `click` | `x y`, `button` (`left` `right` `middle` `back` `forward`), `count` (1..3), `mods` (`ctrl+shift`) | reply `win` (addr of the window with the keyboard focus) |
 | `down` / `up` | `x y button` | long press / manual drag |
 | `drag` | `path` = `x1,y1:x2,y2:...`, `button`, `mods`, `ms` (total duration) | |
 | `scroll` | `x y dx dy` in wheel notches (positive `dy` = down), `mods` | |
@@ -48,7 +51,7 @@ pixel has; captured frames are in physical pixels (`px_w` x `px_h`).
 | `spawn` | `cmd` | starts a program whose windows open on the agent's workspace; reply `pid` |
 | `close` | `win` | asks the window to close |
 | `settle` | `quiet` (ms, default 60), `min` (ms, default 40), `timeout` (ms, default 800) | replies once no surface on the workspace committed for `quiet` ms: `settled` (0/1) `waited` (ms) |
-| `mark` | `x y w h`, `text`, `ms` (default 4000), `shape` (`box` `circle` `arrow`) | draws a note for the human on screen; not part of captures |
+| `mark` | `x y w h`, `text`, `ms` (default 4000), `shape` (`box` `circle` `arrow`) | draws a note for the human on screen; not part of captures. Cut to the monitor and 500 bytes of text; at most 32 per workspace, the oldest go first |
 | `subscribe` | `events` = comma list of `dirty,cursor,window` | |
 | `status` *(any)* | | one row per agent: `name color ws monitor x y paused busy`; final `stopped` (0/1) |
 | `watch` *(any)* | `ws` | read-only: subscribes this connection to `dirty`, `cursor`, `window` events of that workspace |
@@ -63,14 +66,15 @@ human was using this workspace. They are sent after the last event went to the a
 
 `proto` malformed request · `noclaim` no workspace claimed · `claimed` workspace belongs to
 another agent · `nowindow` nothing at that position / unknown window · `outside` coordinates
-outside the monitor · `busy` the human holds a button or X11 focus the action needs ·
+outside the monitor · `busy` the human holds a button, a locked pointer (games) or the X11
+focus that the action needs, or is typing in the same application ·
 `locked` the session is locked · `stopped` the human pressed stop · `cancelled` · `nokey`
 unknown key name · `noworkspace` bad workspace selector · `failed` other.
 
 ## Events
 
-`user`, `geometry`, `stopped` and `resumed` are sent to every agent, the others only after
-`subscribe` or `watch`.
+`user` and `geometry` are sent to the agent of the workspace, `stopped` and `resumed` to every
+connection, the others only after `subscribe` or `watch`.
 
 | event | values |
 |---|---|
@@ -79,4 +83,4 @@ unknown key name · `noworkspace` bad workspace selector · `failed` other.
 | `window` | `what` (`open` `close`), `addr class title` |
 | `user` | `active` (0/1): the human started / stopped using this workspace |
 | `stopped` / `resumed` | |
-| `geometry` | same values as the `claim` reply, when monitor or scale changed |
+| `geometry` | same values as the `claim` reply, when monitor, size, scale or visibility changed |

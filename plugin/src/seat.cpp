@@ -3,11 +3,11 @@
 
 using namespace Offhand;
 
-constexpr double NOTCH = 15.0; // what libinput reports for one wheel click
+constexpr double            NOTCH = 15.0; // what libinput reports for one wheel click
 
 static std::deque<uint32_t> agentSerials;
 
-static uint32_t timeStamp() {
+static uint32_t             timeStamp() {
     return Seat::timeOverride ? Seat::timeOverride : nowMs();
 }
 
@@ -112,7 +112,7 @@ void Seat::kbLeave(SP<CWLSurfaceResource> surf) {
 
 void Seat::kbKey(wl_client* client, uint32_t code, bool pressed) {
     keyboards(client, [&](const auto& k) {
-        k->m_resource->sendKey(agentSerial(k->m_owner.lock()), nowMs(), code, pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+        k->m_resource->sendKey(agentSerial(k->m_owner.lock()), timeStamp(), code, pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
     });
 }
 
@@ -126,11 +126,10 @@ void Seat::kbAgentKeymap(wl_client* client) {
 
 void Seat::kbHumanKeymap(wl_client* client) {
     const auto KB = g_pSeatManager->m_keyboard.lock();
-    if (!KB)
-        return;
     keyboards(client, [&](const auto& k) {
-        k->m_lastKeymap = "";
-        k->sendKeymap(KB);
+        k->m_lastKeymap = ""; // Hyprland skips a keymap it believes the client has
+        if (KB)
+            k->sendKeymap(KB);
     });
 }
 
@@ -146,4 +145,14 @@ size_t Seat::kbKeymapMark(wl_client* client) {
     size_t mark = 0;
     keyboards(client, [&](const auto& k) { mark = mark * 31 + std::hash<std::string>{}(k->m_lastKeymap); });
     return mark;
+}
+
+bool Seat::humanPointerIn(wl_client* client) {
+    const auto& FOCUS = g_pSeatManager->m_state.pointerFocus;
+    return client && FOCUS && FOCUS->client() == client;
+}
+
+bool Seat::humanKeyboardIn(wl_client* client) {
+    const auto& FOCUS = g_pSeatManager->m_state.keyboardFocus;
+    return client && FOCUS && FOCUS->client() == client;
 }

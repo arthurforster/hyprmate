@@ -1,29 +1,24 @@
 #pragma once
 
-#include "common.hpp"
+#include "args.hpp"
 #include "task.hpp"
 
 namespace Offhand {
-    using Args = std::map<std::string, std::string>;
-
-    std::string encode(const std::string& s);
-    std::string num(double v);
-
     // Where an agent writes replies and events. Implemented by a socket connection.
     class IPeer {
       public:
-        virtual ~IPeer()                          = default;
+        virtual ~IPeer()                           = default;
         virtual void send(const std::string& line) = 0;
     };
 
     struct SMark {
         PHLWORKSPACEREF      ws;
-        CBox                 box; // global logical
+        CBox                 box; // logical, relative to the monitor
         std::string          text, shape;
         CHyprColor           color;
         Clock::time_point    until;
         SP<Render::ITexture> tex;
-        CBox                 texBox; // global logical
+        CBox                 texBox; // same
         float                texScale = 0;
     };
 
@@ -34,30 +29,33 @@ namespace Offhand {
         CAgent(const CAgent&) = delete;
 
         // queues a command; the reply goes to the peer
-        void        submit(uint64_t id, const std::string& cmd, Args args);
-        void        cancelAll(const SError& why);
-        bool        busy() const;
+        void submit(uint64_t id, const std::string& cmd, Args args);
+        void cancelAll(const SError& why);
+        bool busy() const;
 
-        void        release(); // workspace, focus, buttons
-        std::string geometry() const;
-        CBox        monitorBox() const;
-        bool        ownsWindow(const PHLWINDOW& w) const;
-        bool        workspaceVisible() const;
+        void release(); // workspace, focus, buttons
+        // nothing while the workspace has no monitor
+        std::optional<std::string> geometry() const;
+        void                       followMonitor();
+        CBox                       monitorBox() const;
+        bool                       ownsWindow(const PHLWINDOW& w) const;
+        bool                       workspaceVisible() const;
 
         // The human's input always wins. Called before Hyprland processes the event.
         void handBackPointer();
+        // newKey: the key that brought us here, Hyprland delivers it right after this
         void handBackKeyboard(std::optional<uint32_t> newKey = std::nullopt);
         // Hyprland already moved the human's focus.
-        void onHumanPointerFocus();
-        void onHumanKeyboardFocus();
+        void              onHumanPointerFocus();
+        void              onHumanKeyboardFocus();
 
-        void onHumanActivity();
-        void onCommit();
-        void repairKeyboard();
-        void onPopupGrab(SP<CXDGPopupResource> popup);
-        void onWindowClosed(PHLWINDOW w);
-        void animateFrame();
-        CBox cursorDamageBox() const;
+        void              onHumanActivity();
+        void              onCommit();
+        void              repairKeyboard();
+        void              onPopupGrab(SP<CXDGPopupResource> popup);
+        void              onWindowClosed(PHLWINDOW w);
+        void              animateFrame();
+        CBox              cursorDamageBox() const;
 
         IPeer*            m_peer = nullptr;
         std::string       m_name;
@@ -66,7 +64,8 @@ namespace Offhand {
         PHLWORKSPACE      m_ws; // keeps the workspace alive while claimed
         std::string       m_lastGeometry;
 
-        Vector2D          m_pos; // global logical
+        Vector2D          m_pos;    // global logical
+        Vector2D          m_origin; // of the monitor that m_pos belongs to
         bool              m_hasPos = false;
         Clock::time_point m_clickAt, m_lastAction, m_lastCommit, m_humanUntil;
         bool              m_humanHere = false;
@@ -83,17 +82,20 @@ namespace Offhand {
             wl_client*             client   = nullptr;
             bool                   borrowed = false; // the human's pointer is inside the same client
             std::set<uint32_t>     buttons;
-            Vector2D               origin; // global position of the surface while a button is held
-            bool                   lost = false;
+            Vector2D               origin;    // global position of the surface
+            double                 scale = 1; // X11 windows count in physical pixels
+            bool                   lost  = false;
         } m_ptr;
 
         struct SKeyboard {
-            WP<CWLSurfaceResource> surf;
-            wl_client*             client     = nullptr;
-            bool                   borrowed   = false;
-            uint64_t               generation = 0;
-            size_t                 mark       = 0;
-            CHyprSignalListener    destroyed;
+            WP<CWLSurfaceResource>  surf;
+            wl_client*              client     = nullptr;
+            bool                    borrowed   = false;
+            uint64_t                generation = 0;
+            size_t                  mark       = 0;
+            Clock::time_point       used; // last time this agent was about to type
+            std::optional<uint32_t> held; // key that is down between two steps of a command
+            CHyprSignalListener     destroyed;
         } m_kb;
 
         PHLWINDOWREF                       m_kbWin, m_activeWin;
@@ -128,52 +130,66 @@ namespace Offhand {
         struct STarget {
             PHLWINDOW              win;
             SP<CWLSurfaceResource> surf;
-            Vector2D               local, origin;
+            Vector2D               origin;    // global position of the surface
+            double                 scale = 1; // from logical pixels to those of the surface
         };
 
-        void      pump();
-        void      finish();
-        Task      dispatch(const SJob& job);
+        enum eUser : uint8_t {
+            USER_NOBODY,
+            USER_AGENT,
+            USER_HUMAN,
+        };
 
-        double    argNum(const Args& a, const std::string& k, std::optional<double> def = std::nullopt) const;
-        Vector2D  argPos(const Args& a) const;
-        Vector2D  toGlobal(const Vector2D& p) const;
-        PHLWINDOW argWindow(const Args& a) const;
+        void                    pump();
+        void                    run(const std::function<void()>& step);
+        void                    finish();
+        Task                    dispatch(const SJob& job);
 
-        void      requireReady() const;
-        Task      humanClear();
-        Task      clientFree(wl_client* client);
+        Vector2D                argPos(const Args& a) const;
+        std::string             requireGeometry() const;
+        Vector2D                toGlobal(const Vector2D& p) const;
+        PHLWINDOW               argWindow(const Args& a) const;
 
-        STarget   hit(const Vector2D& global) const;
-        void      pointTo(const STarget& t);
-        void      releasePointer();
-        void      setPos(const Vector2D& p);
-        Task      glide(Vector2D to);
-        Task      hover(Vector2D to);
-        void      press(uint32_t button, const STarget& t);
-        void      unpress(uint32_t button);
+        void                    requireReady() const;
+        Task                    humanClear();
+        eUser                   userOf(wl_client* client) const;
+        Task                    clientFree(wl_client* client);
 
-        void      setKbWindow(PHLWINDOW w);
-        SP<CWLSurfaceResource> kbSurface();
-        Task                   ensureKeyboard();
-        void                   releaseKeyboard();
-        void                   holdKeyboard(SP<CWLSurfaceResource> surf);
-        void                   sendStroke(uint32_t code, uint32_t mods);
-        void                   changeMods(uint32_t from, uint32_t to);
-        void                   setActiveWindow(PHLWINDOW w);
+        STarget                 hit(const Vector2D& global) const;
+        STarget                 target(const Vector2D& global) const; // same, but throws if there is nothing
+        void                    pointTo(const STarget& t);            // which is under m_pos
+        void                    sendMotion();
+        void                    releasePointer(bool humanEntered = false);
+        void                    setPos(const Vector2D& p);
+        Task                    glide(Vector2D to);
+        Task                    hover(Vector2D to);
+        Task                    aim(Vector2D to);
+        void                    press(uint32_t button);
+        void                    unpress(uint32_t button);
 
-        void                   doClaim(const Args& a);
-        Task                   doClick(const Args& a);
-        Task                   doButton(const Args& a, bool down);
-        Task                   doDrag(const Args& a);
-        Task                   doScroll(const Args& a);
-        Task                   doType(const Args& a);
-        Task                   doKey(const Args& a);
-        Task                   doFocus(const Args& a);
-        Task                   doSettle(const Args& a);
-        void                   doWindows();
-        void                   doMark(const Args& a);
-        void                   doSpawn(const Args& a);
+        void                    setKbWindow(PHLWINDOW w);
+        SP<CWLSurfaceResource>  kbSurface();
+        Task                    ensureKeyboard();
+        Task                    xFocusArrived(PHLWINDOW w);
+        void                    releaseKeyboard(std::optional<uint32_t> newKey = std::nullopt);
+        void                    releaseKeys();
+        void                    holdKeyboard(SP<CWLSurfaceResource> surf);
+        void                    sendStroke(uint32_t code, uint32_t mods);
+        void                    changeMods(uint32_t from, uint32_t to);
+        void                    setActiveWindow(PHLWINDOW w);
+
+        void                    doClaim(const Args& a);
+        Task                    doClick(const Args& a);
+        Task                    doButton(const Args& a, bool down);
+        Task                    doDrag(const Args& a);
+        Task                    doScroll(const Args& a);
+        Task                    doType(const Args& a);
+        Task                    doKey(const Args& a);
+        Task                    doFocus(const Args& a);
+        Task                    doSettle(const Args& a);
+        void                    doWindows();
+        void                    doMark(const Args& a);
+        void                    doSpawn(const Args& a);
 
         std::deque<SJob>        m_queue;
         Task                    m_task;
@@ -181,7 +197,10 @@ namespace Offhand {
         std::string             m_result;
         bool                    m_waitedForHuman = false;
         bool                    m_pumping        = false;
-        uint32_t                m_mods           = 0;
+        bool                    m_running        = false; // a command is on the stack
+        std::optional<uint32_t> m_ownButton;              // pressed by the running command
+        std::optional<SError>   m_cancel;                 // cancelAll() came meanwhile
+        uint32_t                m_mods = 0;
         std::coroutine_handle<> m_waiting;
         SP<CEventLoopTimer>     m_timer;
     };

@@ -8,7 +8,7 @@ using namespace Offhand;
 
 static SP<IPC::Socket1::SCommand> ctlCommand;
 
-static void toggle() {
+static void                       toggle() {
     manager->m_stopped ? manager->resume() : manager->stop();
 }
 
@@ -27,12 +27,50 @@ static std::string control(const std::string& what) {
 template <void (*FN)()>
 static int luaCall(lua_State*) {
     if (manager)
-        FN();
+        guarded(FN);
     return 0;
+}
+
+static void start() {
+    keymap  = std::make_unique<CAgentKeymap>();
+    manager = std::make_unique<CManager>();
+
+    using Config::Values::CIntValue;
+    config.glideMs = makeShared<CIntValue>("plugin:offhand:glide_ms", "how long a visible agent pointer glides over 600 px; 0 = jump", 140,
+                                           Config::Values::SIntValueOptions{.min = 0, .max = 2000});
+    config.graceMs =
+        makeShared<CIntValue>("plugin:offhand:grace_ms", "how long an agent waits after you used its workspace", 1200, Config::Values::SIntValueOptions{.min = 0, .max = 10000});
+    config.showCursor = makeShared<CIntValue>("plugin:offhand:show_cursor", "draw the agents' pointers", 1, Config::Values::SIntValueOptions{.min = 0, .max = 1});
+    config.showLabel  = makeShared<CIntValue>("plugin:offhand:show_label", "write the agent's name next to its pointer", 1, Config::Values::SIntValueOptions{.min = 0, .max = 1});
+    config.cursorSize = makeShared<CIntValue>("plugin:offhand:cursor_size", "size of the agents' pointers", 26, Config::Values::SIntValueOptions{.min = 12, .max = 96});
+    for (const auto& V : {config.glideMs, config.graceMs, config.showCursor, config.showLabel, config.cursorSize})
+        HyprlandAPI::addConfigValueV2(handle, V);
+
+    ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, {.name = "offhand", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = [](const IPC::Socket1::SRequest& r) {
+                                                                  const auto SPACE = r.command.find(' ');
+                                                                  return IPC::Socket1::SResponse{control(SPACE == std::string::npos ? "" : r.command.substr(SPACE + 1))};
+                                                              }});
+    HyprlandAPI::addLuaFunction(handle, "offhand", "stop", luaCall<+[] { manager->stop(); }>);
+    HyprlandAPI::addLuaFunction(handle, "offhand", "resume", luaCall<+[] { manager->resume(); }>);
+    HyprlandAPI::addLuaFunction(handle, "offhand", "toggle", luaCall<+[] { toggle(); }>);
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
     return HYPRLAND_API_VERSION;
+}
+
+APICALL EXPORT void PLUGIN_EXIT() {
+    if (ctlCommand)
+        HyprlandAPI::unregisterHyprCtlCommand(handle, ctlCommand);
+    ctlCommand.reset();
+    if (Render::GL::g_pHyprOpenGL)
+        Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+    if (manager)
+        manager->disconnectAll();
+    manager.reset();
+    clearTextures();
+    keymap.reset();
+    config = {};
 }
 
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
@@ -44,37 +82,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         throw std::runtime_error("[offhand] version mismatch");
     }
 
-    using Config::Values::CIntValue;
-    config.glideMs    = makeShared<CIntValue>("plugin:offhand:glide_ms", "how long a visible agent pointer glides over 600 px; 0 = jump", 140, Config::Values::SIntValueOptions{.min = 0, .max = 2000});
-    config.graceMs    = makeShared<CIntValue>("plugin:offhand:grace_ms", "how long an agent waits after you used its workspace", 1200, Config::Values::SIntValueOptions{.min = 0, .max = 10000});
-    config.showCursor = makeShared<CIntValue>("plugin:offhand:show_cursor", "draw the agents' pointers", 1, Config::Values::SIntValueOptions{.min = 0, .max = 1});
-    config.showLabel  = makeShared<CIntValue>("plugin:offhand:show_label", "write the agent's name next to its pointer", 1, Config::Values::SIntValueOptions{.min = 0, .max = 1});
-    config.cursorSize = makeShared<CIntValue>("plugin:offhand:cursor_size", "size of the agents' pointers", 26, Config::Values::SIntValueOptions{.min = 12, .max = 96});
-    for (const auto& V : {config.glideMs, config.graceMs, config.showCursor, config.showLabel, config.cursorSize})
-        HyprlandAPI::addConfigValueV2(handle, V);
-
-    keymap  = std::make_unique<CAgentKeymap>();
-    manager = std::make_unique<CManager>();
-
-    ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, {.name = "offhand", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = [](const IPC::Socket1::SRequest& r) {
-                                                                  const auto SPACE = r.command.find(' ');
-                                                                  return IPC::Socket1::SResponse{control(SPACE == std::string::npos ? "" : r.command.substr(SPACE + 1))};
-                                                              }});
-    HyprlandAPI::addLuaFunction(handle, "offhand", "stop", luaCall<+[] { manager->stop(); }>);
-    HyprlandAPI::addLuaFunction(handle, "offhand", "resume", luaCall<+[] { manager->resume(); }>);
-    HyprlandAPI::addLuaFunction(handle, "offhand", "toggle", luaCall<+[] { toggle(); }>);
-
+    try {
+        start();
+    } catch (...) {
+        PLUGIN_EXIT(); // Hyprland does not call it when loading failed
+        throw;
+    }
     return {"offhand", "Own mouse and keyboard for AI agents, next to yours", "Arthur Forster", OFFHAND_VERSION};
-}
-
-APICALL EXPORT void PLUGIN_EXIT() {
-    if (ctlCommand)
-        HyprlandAPI::unregisterHyprCtlCommand(handle, ctlCommand);
-    ctlCommand.reset();
-    if (Render::GL::g_pHyprOpenGL)
-        Render::GL::g_pHyprOpenGL->makeEGLCurrent();
-    manager.reset();
-    clearTextures();
-    keymap.reset();
-    config = {};
 }

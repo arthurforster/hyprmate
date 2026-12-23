@@ -26,10 +26,10 @@ namespace Offhand {
         void                   prepare(std::u32string_view text);
         std::optional<SStroke> strokeFor(char32_t c) const;
         // "ctrl+shift+t"; throws SError
-        SStroke                parseCombo(const std::string& combo) const;
-        static uint32_t        parseMods(const std::string& mods);
+        SStroke         parseCombo(const std::string& combo) const;
+        static uint32_t parseMods(const std::string& mods);
 
-        uint64_t               generation() const {
+        uint64_t        generation() const {
             return m_generation;
         }
         int fd() const {
@@ -40,7 +40,7 @@ namespace Offhand {
         }
 
       private:
-        void                                  publish();
+        void publish();
 
         // the US layout, never changes after construction
         struct {

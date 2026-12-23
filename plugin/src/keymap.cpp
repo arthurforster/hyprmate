@@ -9,7 +9,7 @@
 
 using namespace Offhand;
 
-constexpr uint32_t MOD_SHIFT = 1, MOD_CTRL = 4, MOD_ALT = 8, MOD_SUPER = 64, MOD_ALTGR = 128;
+constexpr uint32_t                          MOD_SHIFT = 1, MOD_CTRL = 4, MOD_ALT = 8, MOD_SUPER = 64, MOD_ALTGR = 128;
 
 const std::vector<CAgentKeymap::SModifier>& CAgentKeymap::modifiers() {
     static const std::vector<SModifier> MODS = {{MOD_CTRL, KEY_LEFTCTRL}, {MOD_ALT, KEY_LEFTALT}, {MOD_SUPER, KEY_LEFTMETA}, {MOD_SHIFT, KEY_LEFTSHIFT}, {MOD_ALTGR, KEY_RIGHTALT}};
@@ -20,9 +20,32 @@ const std::vector<CAgentKeymap::SModifier>& CAgentKeymap::modifiers() {
 // Chromium and Electron drop key codes they have no name for, so these must be keys that exist on
 // some real keyboard, and that nobody misses: F13-F24 and the extra keys of Asian keyboards.
 constexpr std::array<uint32_t, 26> SPARE_KEYS = {
-    KEY_F13, KEY_F14, KEY_F15, KEY_F16, KEY_F17, KEY_F18, KEY_F19, KEY_F20, KEY_F21, KEY_F22, KEY_F23, KEY_F24,
-    KEY_RO, KEY_YEN, KEY_ZENKAKUHANKAKU, KEY_KATAKANA, KEY_HIRAGANA, KEY_HENKAN, KEY_KATAKANAHIRAGANA, KEY_MUHENKAN,
-    KEY_KPEQUAL, KEY_KPCOMMA, KEY_HANGEUL, KEY_HANJA, KEY_KPLEFTPAREN, KEY_KPRIGHTPAREN,
+    KEY_F13,
+    KEY_F14,
+    KEY_F15,
+    KEY_F16,
+    KEY_F17,
+    KEY_F18,
+    KEY_F19,
+    KEY_F20,
+    KEY_F21,
+    KEY_F22,
+    KEY_F23,
+    KEY_F24,
+    KEY_RO,
+    KEY_YEN,
+    KEY_ZENKAKUHANKAKU,
+    KEY_KATAKANA,
+    KEY_HIRAGANA,
+    KEY_HENKAN,
+    KEY_KATAKANAHIRAGANA,
+    KEY_MUHENKAN,
+    KEY_KPEQUAL,
+    KEY_KPCOMMA,
+    KEY_HANGEUL,
+    KEY_HANJA,
+    KEY_KPLEFTPAREN,
+    KEY_KPRIGHTPAREN,
 };
 
 // Removes "key <NAME> { ... };" from the symbols of a keymap.
@@ -63,7 +86,7 @@ CAgentKeymap::CAgentKeymap() {
         throw std::runtime_error("cannot compile the US keymap (is xkeyboard-config installed?)");
     }
 
-    auto* str = xkb_keymap_get_as_string(map, XKB_KEYMAP_FORMAT_TEXT_V1);
+    auto* str   = xkb_keymap_get_as_string(map, XKB_KEYMAP_FORMAT_TEXT_V1);
     m_base.text = str;
     free(str);
 
@@ -89,7 +112,7 @@ CAgentKeymap::CAgentKeymap() {
     if (m_spare.empty())
         throw std::runtime_error("the keymap has no spare keys");
     m_base.chars[U'\n'] = m_base.chars[U'\r'] = {KEY_ENTER, 0};
-    m_base.chars[U'\t']                  = {KEY_TAB, 0};
+    m_base.chars[U'\t']                       = {KEY_TAB, 0};
 
     xkb_keymap_unref(map);
     xkb_context_unref(ctx);
@@ -216,9 +239,9 @@ uint32_t CAgentKeymap::parseMods(const std::string& mods) {
 
 CAgentKeymap::SStroke CAgentKeymap::parseCombo(const std::string& combo) const {
     static const std::unordered_map<std::string, std::string> ALIASES = {
-        {"enter", "Return"},   {"esc", "Escape"},    {"del", "Delete"},      {"pgup", "Prior"},      {"pageup", "Prior"},   {"pgdn", "Next"},
-        {"pagedown", "Next"},  {"ins", "Insert"},    {"backspace", "BackSpace"}, {"spacebar", "space"}, {"arrowup", "Up"},  {"arrowdown", "Down"},
-        {"arrowleft", "Left"}, {"arrowright", "Right"}, {"plus", "plus"},    {"minus", "minus"},     {"printscreen", "Print"}, {"capslock", "Caps_Lock"},
+        {"enter", "Return"},   {"esc", "Escape"},       {"del", "Delete"},          {"pgup", "Prior"},     {"pageup", "Prior"},      {"pgdn", "Next"},
+        {"pagedown", "Next"},  {"ins", "Insert"},       {"backspace", "BackSpace"}, {"spacebar", "space"}, {"arrowup", "Up"},        {"arrowdown", "Down"},
+        {"arrowleft", "Left"}, {"arrowright", "Right"}, {"plus", "plus"},           {"minus", "minus"},    {"printscreen", "Print"}, {"capslock", "Caps_Lock"},
     };
 
     auto parts = splitPlus(combo);
@@ -249,9 +272,9 @@ CAgentKeymap::SStroke CAgentKeymap::parseCombo(const std::string& combo) const {
             return {S->code, S->mods | mods};
     }
 
-    const auto  ALIAS = ALIASES.find(lower(KEY));
-    const auto  SYM   = xkb_keysym_from_name(ALIAS == ALIASES.end() ? KEY.c_str() : ALIAS->second.c_str(), XKB_KEYSYM_CASE_INSENSITIVE);
-    const auto  IT    = SYM == XKB_KEY_NoSymbol ? m_base.syms.end() : m_base.syms.find(SYM);
+    const auto ALIAS = ALIASES.find(lower(KEY));
+    const auto SYM   = xkb_keysym_from_name(ALIAS == ALIASES.end() ? KEY.c_str() : ALIAS->second.c_str(), XKB_KEYSYM_CASE_INSENSITIVE);
+    const auto IT    = SYM == XKB_KEY_NoSymbol ? m_base.syms.end() : m_base.syms.find(SYM);
     if (IT == m_base.syms.end())
         throw SError{"nokey", "unknown key: " + KEY};
     return {IT->second.code, IT->second.mods | mods};

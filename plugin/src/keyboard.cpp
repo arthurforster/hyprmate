@@ -1,0 +1,359 @@
+// The agent's keyboard focus and everything typed with it.
+#include "agent.hpp"
+#include "keymap.hpp"
+#include "manager.hpp"
+#include "seat.hpp"
+
+#include <hyprland/src/desktop/view/window/X11Backend.hpp>
+#include <hyprland/src/xwayland/XWayland.hpp>
+#include <xcb/xcb.h>
+#include <xcb/xcbext.h>
+#include <ranges>
+#include <sstream>
+
+using namespace Offhand;
+using namespace Desktop::View;
+
+static bool hasXFocus(const PHLWINDOW& w) {
+    const auto* X11 = dynamic_cast<const CX11Backend*>(&w->backend());
+    return X11 && g_pXWayland && g_pXWayland->m_wm && X11->m_xwaylandSurface && g_pXWayland->m_wm->m_focusedSurface == X11->m_xwaylandSurface;
+}
+
+void CAgent::setActiveWindow(PHLWINDOW w) {
+    const auto OLD = m_activeWin.lock();
+    // Deactivating an X11 window while the human is in another one (or nowhere) would do the
+    // opposite and give it the X focus, see CXWM::activateSurface.
+    const auto HUMAN = Desktop::focusState()->window();
+    if (validMapped(OLD) && OLD != w && OLD != HUMAN && (!OLD->backend().isX11() || (hasXFocus(OLD) && HUMAN && !HUMAN->backend().isX11())))
+        OLD->backend().setActive(false);
+    m_activeWin = w;
+    if (validMapped(w)) {
+        w->backend().setActive(true);
+        w->setSuspended(false);
+    }
+}
+
+void CAgent::setKbWindow(PHLWINDOW w) {
+    if (!w || w->backend().traits().overrideRedirect)
+        return;
+    if (w->isFloating())
+        Desktop::windowState()->raise(w);
+    m_kbWin = w;
+}
+
+SP<CWLSurfaceResource> CAgent::kbSurface() {
+    std::erase_if(m_popups, [](const auto& p) { return !p || !p->m_surface || !p->m_surface->m_surface; });
+    if (!m_popups.empty() && m_popups.back()->m_surface->m_mapped)
+        return m_popups.back()->m_surface->m_surface.lock();
+
+    auto w = m_kbWin.lock();
+    if (!ownsWindow(w)) {
+        // the top-most window takes over
+        w = nullptr;
+        for (const auto& W : Desktop::windowState()->windows() | std::views::reverse) {
+            if (ownsWindow(W) && W->acceptsInput() && !W->backend().traits().overrideRedirect) {
+                w = W;
+                break;
+            }
+        }
+        m_kbWin = w;
+    }
+    return w ? w->wlSurface()->resource() : nullptr;
+}
+
+// A question to the X server on Hyprland's connection: which window has the focus?
+class CFocusQuery {
+  public:
+    CFocusQuery() : m_connection(connection()), m_cookie(xcb_get_input_focus(m_connection)) {
+        xcb_flush(m_connection);
+    }
+    ~CFocusQuery() {
+        if (!m_answered && alive())
+            xcb_discard_reply(m_connection, m_cookie.sequence);
+    }
+    CFocusQuery(const CFocusQuery&)                        = delete;
+    CFocusQuery&             operator=(const CFocusQuery&) = delete;
+
+    static xcb_connection_t* connection() {
+        return g_pXWayland && g_pXWayland->m_wm ? g_pXWayland->m_wm->getConnection() : nullptr;
+    }
+    bool alive() const {
+        return m_connection && m_connection == connection();
+    }
+    std::optional<xcb_window_t> answer() {
+        void*                reply = nullptr;
+        xcb_generic_error_t* error = nullptr;
+        m_answered                 = xcb_poll_for_reply(m_connection, m_cookie.sequence, &reply, &error) != 0;
+        std::optional<xcb_window_t> focus;
+        if (m_answered)
+            focus = reply ? static_cast<xcb_get_input_focus_reply_t*>(reply)->focus : xcb_window_t{XCB_WINDOW_NONE};
+        free(reply);
+        free(error);
+        // Looking for the answer may have picked up events that Hyprland now would not notice.
+        g_pXWayland->m_wm->onEvent(-1, WL_EVENT_READABLE);
+        return focus;
+    }
+
+  private:
+    xcb_connection_t*            m_connection;
+    xcb_get_input_focus_cookie_t m_cookie;
+    bool                         m_answered = false;
+};
+
+// The X focus travels over another connection than our keys and could arrive after them, so wait
+// until the X server confirms it.
+Task CAgent::xFocusArrived(PHLWINDOW w) {
+    const auto SURFACE = dynamic_cast<const CX11Backend&>(w->backend()).m_xwaylandSurface;
+    const auto START   = Clock::now();
+    while (SURFACE && CFocusQuery::connection()) {
+        CFocusQuery                 query;
+        std::optional<xcb_window_t> focus;
+        while (!focus) {
+            co_await sleep(3);
+            requireReady();
+            if (!query.alive())
+                throw SError{"nowindow", "the X server is gone"};
+            if (since(START) > 10000)
+                throw SError{"busy", "the X server does not answer"};
+            m_kb.used = Clock::now();
+            focus     = query.answer();
+        }
+        // Some programs take the focus themselves when asked to, or pass it on to a window inside.
+        if (!SURFACE || *focus == SURFACE->m_xID || since(START) > 300)
+            co_return;
+    }
+}
+
+Task CAgent::ensureKeyboard() {
+    const auto START = Clock::now();
+    while (true) {
+        requireReady();
+        const auto SURF = kbSurface();
+        if (!SURF)
+            throw SError{"nowindow", "there is no window to type into"};
+        const auto WIN    = m_kbWin.lock();
+        const auto CLIENT = SURF->client();
+        const bool X11    = WIN && WIN->backend().isX11();
+
+        if (X11) {
+            const auto HUMAN = Desktop::focusState()->window();
+            if (HUMAN && HUMAN != WIN && HUMAN->backend().isX11())
+                throw SError{"busy", "X11 has only one keyboard focus and the user is in another X11 window"};
+        }
+
+        // Do not cut a word in half that the human types into the same application.
+        if (m_kb.surf != SURF && Seat::humanKeyboardIn(CLIENT) && (since(manager->m_lastHumanKey) < 350 || !g_pInputManager->getKeysFromAllKBs().empty())) {
+            m_waitedForHuman = true;
+            if (since(START) > 10000)
+                throw SError{"busy", "the user is typing in this application"};
+            co_await sleep(40);
+            continue;
+        }
+
+        // Nor what another agent types. That one pauses for a few milliseconds at most.
+        const auto OTHER = manager->agentOnClient(CLIENT, this, true);
+        if (OTHER && (OTHER->m_kb.held || since(OTHER->m_kb.used) < 80)) {
+            if (since(START) > 10000)
+                throw SError{"busy", "another agent is typing in this application"};
+            co_await sleep(20);
+            continue;
+        }
+        m_kb.used = Clock::now();
+
+        const bool XFOCUS = !X11 || hasXFocus(WIN);
+        if (!XFOCUS || m_kb.surf != SURF || m_activeWin != m_kbWin)
+            setActiveWindow(WIN);
+
+        if (m_kb.surf != SURF) {
+            if (m_kb.client && m_kb.client != CLIENT)
+                releaseKeyboard();
+            if (OTHER)
+                OTHER->releaseKeyboard();
+            if (m_kb.client)
+                Seat::kbLeave(m_kb.surf.lock());
+            else {
+                m_kb.borrowed = Seat::humanKeyboardIn(CLIENT);
+                if (m_kb.borrowed) {
+                    Seat::kbMods(CLIENT, 0);
+                    Seat::kbLeave(g_pSeatManager->m_state.keyboardFocus.lock());
+                }
+                m_kb.generation = 0;
+            }
+            m_kb.client = CLIENT;
+            holdKeyboard(SURF);
+            if (m_kb.generation != keymap->generation()) {
+                Seat::kbAgentKeymap(CLIENT);
+                m_kb.generation = keymap->generation();
+                m_kb.mark       = Seat::kbKeymapMark(CLIENT);
+            }
+            Seat::kbEnter(SURF);
+            Seat::kbMods(CLIENT, 0);
+        } else if (m_kb.generation != keymap->generation() || m_kb.mark != Seat::kbKeymapMark(CLIENT)) {
+            Seat::kbAgentKeymap(CLIENT);
+            Seat::kbMods(CLIENT, 0);
+            m_kb.generation = keymap->generation();
+            m_kb.mark       = Seat::kbKeymapMark(CLIENT);
+        }
+
+        if (!XFOCUS) {
+            co_await xFocusArrived(WIN);
+            continue;
+        }
+        co_return;
+    }
+}
+
+void CAgent::holdKeyboard(SP<CWLSurfaceResource> surf) {
+    m_kb.surf      = surf;
+    m_kb.destroyed = surf->m_events.destroy.listen([] { manager->rescan(); });
+}
+
+// A menu that had our keyboard focus went away: go back to its window. If the whole window is
+// gone, give the application its keymap back.
+void CAgent::repairKeyboard() {
+    if (!m_kb.client || m_kb.surf)
+        return;
+    const auto SURF = kbSurface();
+    if (SURF && SURF->client() == m_kb.client && !manager->m_stopped) {
+        holdKeyboard(SURF);
+        Seat::kbEnter(SURF);
+        Seat::kbMods(m_kb.client, 0);
+    } else
+        releaseKeyboard();
+}
+
+void CAgent::releaseKeys() {
+    if (m_kb.held)
+        Seat::kbKey(m_kb.client, m_kb.held.value(), false);
+    m_kb.held.reset();
+    changeMods(m_mods, 0);
+}
+
+void CAgent::releaseKeyboard(std::optional<uint32_t> newKey) {
+    if (!m_kb.client)
+        return;
+    const auto CLIENT = m_kb.client;
+    releaseKeys();
+    if (m_kb.surf)
+        Seat::kbLeave(m_kb.surf.lock());
+    Seat::kbHumanKeymap(CLIENT);
+    if (m_kb.borrowed && Seat::humanKeyboardIn(CLIENT)) {
+        auto keys = g_pInputManager->getKeysFromAllKBs();
+        if (newKey)
+            std::erase(keys, *newKey);
+        Seat::kbEnter(g_pSeatManager->m_state.keyboardFocus.lock(), keys);
+        Seat::kbHumanMods(CLIENT);
+    }
+    m_kb.destroyed.reset();
+    m_kb.surf.reset();
+    m_kb.client   = nullptr;
+    m_kb.borrowed = false;
+}
+
+void CAgent::handBackKeyboard(std::optional<uint32_t> newKey) {
+    if (m_kb.client && m_kb.borrowed)
+        releaseKeyboard(newKey);
+}
+
+void CAgent::onHumanKeyboardFocus() {
+    if (!m_kb.client)
+        return;
+    if (Seat::humanKeyboardIn(m_kb.client)) {
+        // Hyprland sent `enter` on top of ours
+        const auto HUMAN = g_pSeatManager->m_state.keyboardFocus.lock();
+        if (HUMAN != m_kb.surf)
+            Seat::kbLeave(HUMAN);
+        m_kb.borrowed = true;
+        releaseKeyboard();
+    } else if (m_kb.borrowed)
+        releaseKeyboard(); // the client saw the human's `leave`; start over with the next key
+}
+
+void CAgent::changeMods(uint32_t from, uint32_t to) {
+    if (from == to || !m_kb.client)
+        return;
+    uint32_t cur = from;
+    for (const auto& M : CAgentKeymap::modifiers()) {
+        if ((from ^ to) & M.mask) {
+            const bool DOWN = to & M.mask;
+            Seat::kbKey(m_kb.client, M.code, DOWN);
+            cur = DOWN ? cur | M.mask : cur & ~M.mask;
+            Seat::kbMods(m_kb.client, cur);
+        }
+    }
+    m_mods = to;
+}
+
+void CAgent::sendStroke(uint32_t code, uint32_t mods) {
+    changeMods(m_mods, mods);
+    Seat::kbKey(m_kb.client, code, true);
+    Seat::kbKey(m_kb.client, code, false);
+}
+
+Task CAgent::doType(const Args& a) {
+    const auto TEXT = utf8to32(argStr(a, "text"));
+    keymap->prepare(TEXT);
+
+    constexpr size_t CHUNK = 32;
+    for (size_t i = 0; i < TEXT.size();) {
+        co_await humanClear();
+        co_await ensureKeyboard();
+        const size_t END = std::min(TEXT.size(), i + CHUNK);
+        for (; i < END; ++i) {
+            auto stroke = keymap->strokeFor(TEXT[i]);
+            if (!stroke) {
+                if (TEXT[i] < 0x20 || TEXT[i] == 0x7f)
+                    continue;
+                // more special characters than spare keys, or another agent took the key
+                keymap->prepare(std::u32string_view(TEXT).substr(i));
+                break;
+            }
+            sendStroke(stroke->code, stroke->mods);
+        }
+        changeMods(m_mods, 0);
+        manager->startFrames();
+        co_await sleep(3);
+    }
+}
+
+Task CAgent::doKey(const Args& a) {
+    const int                          HOLD = std::clamp<int>(argNum(a, "hold", 0), 0, 10000);
+    std::stringstream                  ss(argStr(a, "keys"));
+    std::vector<CAgentKeymap::SStroke> strokes;
+    for (std::string k; ss >> k;)
+        strokes.push_back(keymap->parseCombo(k));
+    if (strokes.empty())
+        throw SError{"proto", "no keys given"};
+
+    for (const auto& S : strokes) {
+        co_await humanClear();
+        co_await ensureKeyboard();
+        if (HOLD > 0) {
+            changeMods(m_mods, S.mods);
+            Seat::kbKey(m_kb.client, S.code, true);
+            m_kb.held = S.code;
+            co_await sleep(HOLD);
+        } else
+            sendStroke(S.code, S.mods);
+        releaseKeys();
+        manager->startFrames();
+        co_await sleep(5);
+    }
+}
+
+Task CAgent::doFocus(const Args& a) {
+    co_await humanClear();
+    setKbWindow(argWindow(a));
+    co_await ensureKeyboard();
+}
+
+void CAgent::onPopupGrab(SP<CXDGPopupResource> popup) {
+    m_popups.emplace_back(popup);
+}
+
+void CAgent::onWindowClosed(PHLWINDOW w) {
+    if (m_kbWin == w)
+        m_kbWin.reset();
+    if (m_activeWin == w)
+        m_activeWin.reset();
+}

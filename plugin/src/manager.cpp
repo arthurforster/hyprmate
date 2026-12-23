@@ -2,246 +2,35 @@
 #include "keymap.hpp"
 #include "seat.hpp"
 
-#include <filesystem>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <ranges>
-#include <sstream>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 #include <hyprland/src/desktop/view/WLSurface.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/state/workspace/Resolver.hpp>
 #include <hyprland/src/state/workspace/State.hpp>
 
 using namespace Offhand;
 using namespace Desktop::View;
 
-// ---------------------------------------------------------------- connection
+constexpr size_t MAX_CONNECTIONS = 64;
 
-static std::string decode(const std::string& s) {
-    std::string out;
-    out.reserve(s.size());
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (s[i] != '%') {
-            out += s[i];
-            continue;
-        }
-        const auto HEX = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
-        if (i + 2 >= s.size() || HEX(s[i + 1]) < 0 || HEX(s[i + 2]) < 0)
-            throw SError{"proto", "bad percent encoding"};
-        out += static_cast<char>(HEX(s[i + 1]) * 16 + HEX(s[i + 2]));
-        i += 2;
-    }
-    return out;
-}
-
-CConnection::CConnection(int fd) : m_fd(fd) {
-    m_source = wl_event_loop_add_fd(
-        g_pCompositor->m_wlEventLoop, fd, WL_EVENT_READABLE,
-        [](int, uint32_t mask, void* data) {
-            auto* self = static_cast<CConnection*>(data);
-            if (mask & WL_EVENT_WRITABLE)
-                self->flush();
-            if (mask & (WL_EVENT_READABLE | WL_EVENT_HANGUP | WL_EVENT_ERROR))
-                self->onReadable();
-            return 0;
-        },
-        this);
-}
-
-CConnection::~CConnection() {
-    m_agent.reset();
-    if (m_source)
-        wl_event_source_remove(m_source);
-    close(m_fd);
-}
-
-void CConnection::send(const std::string& line) {
-    if (m_dead)
-        return;
-    const bool IDLE = m_out.empty();
-    m_out += line;
-    m_out += '\n';
-    if (m_out.size() > 8 * 1024 * 1024)
-        m_dead = true;
-    if (IDLE)
-        flush();
-}
-
-bool CConnection::flush() {
-    while (!m_out.empty()) {
-        const auto N = ::send(m_fd, m_out.data(), m_out.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (N > 0) {
-            m_out.erase(0, N);
-            continue;
-        }
-        if (N < 0 && errno == EINTR)
-            continue;
-        if (N < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
-            break;
-        m_dead = true;
-        break;
-    }
-    if (m_source)
-        wl_event_source_fd_update(m_source, WL_EVENT_READABLE | (m_out.empty() ? 0 : WL_EVENT_WRITABLE));
-    if (m_dead)
-        manager->wakeTick();
-    return !m_dead;
-}
-
-void CConnection::onReadable() {
-    char buf[16384];
-    while (!m_dead) {
-        const auto N = recv(m_fd, buf, sizeof(buf), MSG_DONTWAIT);
-        if (N > 0) {
-            m_in.append(buf, N);
-            if (m_in.size() > 4 * 1024 * 1024)
-                m_dead = true;
-            continue;
-        }
-        if (N < 0 && errno == EINTR)
-            continue;
-        if (N < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
-            break;
-        m_dead = true;
-    }
-    size_t start = 0;
-    for (size_t nl; !m_dead && (nl = m_in.find('\n', start)) != std::string::npos; start = nl + 1)
-        handleLine(m_in.substr(start, nl - start));
-    m_in.erase(0, start);
-
-    if (m_dead) {
-        // Stop reacting right away; the object itself goes with the next tick.
-        wl_event_source_remove(m_source);
-        m_source = nullptr;
-        m_agent.reset();
-        manager->wakeTick();
-    }
-}
-
-void CConnection::handleLine(const std::string& line) {
-    std::stringstream ss(line);
-    std::string       idStr, cmd;
-    if (!(ss >> idStr))
-        return;
-    uint64_t id = 0;
-    if (std::ranges::all_of(idStr, [](unsigned char c) { return std::isdigit(c); }) && idStr.size() < 19)
-        id = std::stoull(idStr);
-    else {
-        send("0 err code=proto msg=" + encode("a line starts with a decimal id"));
-        return;
-    }
-    try {
-        if (!(ss >> cmd))
-            throw SError{"proto", "missing command"};
-        Args args;
-        for (std::string kv; ss >> kv;) {
-            const auto EQ = kv.find('=');
-            if (EQ == std::string::npos)
-                throw SError{"proto", "arguments look like key=value"};
-            args[kv.substr(0, EQ)] = decode(kv.substr(EQ + 1));
-        }
-        command(id, cmd, std::move(args));
-    } catch (const SError& e) { send(std::format("{} err code={} msg={}", id, e.code, encode(e.msg))); }
-}
-
-static PHLWORKSPACE findWorkspace(const std::string& sel) {
+PHLWORKSPACE     CManager::findWorkspace(const std::string& sel) {
     const auto TARGET = State::Workspace::resolver()->getWorkspaceTargetFromString(sel);
     return TARGET.valid() ? State::Workspace::state()->find(TARGET) : nullptr;
 }
 
-void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
-    static const std::vector<uint32_t> PALETTE = {0xff7a59, 0x3ec6ff, 0x9b7bff, 0x43d17c, 0xffc23d, 0xff6fb5};
-
-    if (cmd == "hello") {
-        if (m_agent)
-            throw SError{"proto", "already said hello"};
-        std::string name = args.contains("name") && !args["name"].empty() ? args["name"].substr(0, 40) : "agent";
-        const auto  ALL  = manager->agents();
-        const auto  TAKEN = [&](const std::string& n) { return std::ranges::any_of(ALL, [&](const auto* a) { return a->m_name == n; }); };
-        if (TAKEN(name)) {
-            int i = 2;
-            while (TAKEN(std::format("{} {}", name, i)))
-                ++i;
-            name = std::format("{} {}", name, i);
-        }
-        uint32_t rgb = 0;
-        if (args.contains("color")) {
-            try {
-                rgb = std::stoul(args["color"], nullptr, 16) & 0xffffff;
-            } catch (const std::exception&) { throw SError{"proto", "color must look like ff7a59"}; }
-        } else {
-            for (const auto C : PALETTE) {
-                rgb = C;
-                if (!std::ranges::any_of(ALL, [&](const auto* a) { return (a->m_color.getAsHex() & 0xffffff) == C; }))
-                    break;
-            }
-        }
-        m_agent = std::make_unique<CAgent>(this, name, CHyprColor(0xff000000ull | rgb));
-        send(std::format("{} ok proto=1 version={} name={} color={:06x}", id, OFFHAND_VERSION, encode(name), rgb));
-        return;
-    }
-    if (cmd == "status") {
-        for (const auto* A : manager->agents()) {
-            const auto BOX = A->monitorBox();
-            const auto M   = A->m_ws ? A->m_ws->m_monitor.lock() : nullptr;
-            send(std::format("{} + name={} color={:06x} ws={} monitor={} x={} y={} paused={} busy={}", id, encode(A->m_name), A->m_color.getAsHex() & 0xffffff,
-                             A->m_ws ? encode(A->m_ws->addressableName()) : "", M ? encode(M->m_name) : "", num(A->m_pos.x - BOX.x), num(A->m_pos.y - BOX.y), A->m_humanHere ? 1 : 0,
-                             A->busy() ? 1 : 0));
-        }
-        send(std::format("{} ok stopped={}", id, manager->m_stopped ? 1 : 0));
-        return;
-    }
-    if (cmd == "watch") {
-        const auto WS = findWorkspace(args["ws"]);
-        if (!WS)
-            throw SError{"noworkspace", "no such workspace"};
-        m_watchWs = WS->addressableName();
-        m_events  = {"dirty", "cursor", "window"};
-        send(std::format("{} ok ws={}", id, encode(m_watchWs)));
-        manager->rescan();
-        for (const auto* A : manager->agents()) {
-            if (A->m_ws == WS && A->m_hasPos) {
-                const auto REL = A->m_pos - A->monitorBox().pos();
-                send(std::format("* cursor x={} y={} pressed=0 name={} color={:06x}", num(REL.x), num(REL.y), encode(A->m_name), A->m_color.getAsHex() & 0xffffff));
-            }
-        }
-        return;
-    }
-    if (cmd == "stop" || cmd == "resume") {
-        send(std::format("{} ok", id));
-        cmd == "stop" ? manager->stop() : manager->resume();
-        return;
-    }
-    if (cmd == "subscribe") {
-        std::stringstream ss(args["events"]);
-        m_events.clear();
-        for (std::string e; std::getline(ss, e, ',');)
-            m_events.insert(e);
-        send(std::format("{} ok", id));
-        return;
-    }
-    if (!m_agent)
-        throw SError{"proto", "say hello first"};
-    if (cmd == "cancel") {
-        m_agent->cancelAll({"cancelled", "cancelled"});
-        send(std::format("{} ok", id));
-        return;
-    }
-    m_agent->submit(id, cmd, std::move(args));
-}
-
-// ---------------------------------------------------------------- manager
-
 CManager::CManager() {
-    m_tickTimer  = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { tick(); }, nullptr);
-    m_frameTimer = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { frames(); }, nullptr);
+    // Can fail. Hyprland unloads a plugin that throws without asking it to clean up, so this
+    // comes before everything that would still point to our code then.
+    openSocket();
+
+    m_tickTimer  = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { guarded([this] { tick(); }); }, nullptr);
+    m_frameTimer = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { guarded([this] { frames(); }); }, nullptr);
     g_pEventLoopManager->addTimer(m_tickTimer);
     g_pEventLoopManager->addTimer(m_frameTimer);
 
@@ -267,6 +56,7 @@ CManager::CManager() {
     m_listeners.push_back(E.window.openLate.listen([this](PHLWINDOW w) { onWindowOpenLate(w); }));
     m_listeners.push_back(E.window.close.listen([this](PHLWINDOW w) {
         m_adopted.erase(w.get());
+        m_quiet.erase(w.get());
         if (w->m_workspace) {
             emit(w->m_workspace, "window",
                  std::format(" what=close addr=0x{:x} class={} title={}", reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()), encode(w->metadata().title())));
@@ -277,12 +67,13 @@ CManager::CManager() {
         rescan();
     }));
     m_listeners.push_back(E.window.moveToWorkspace.listen([this](PHLWINDOW w, PHLWORKSPACE ws) {
-        w->m_requestSuppression.activateFocusOnly = agentForWorkspace(ws) != nullptr;
+        keepQuiet(w, agentForWorkspace(ws) != nullptr);
         dirty(ws);
         rescan();
     }));
     m_listeners.push_back(E.view.create.listen([this](PHLVIEW) {
-        wrapPopups();
+        if (!agents().empty())
+            wrapPopups();
         rescan();
     }));
     m_listeners.push_back(E.view.destroy.listen([this](const Event::SViewDestroyEvent&) { rescan(); }));
@@ -295,15 +86,12 @@ CManager::CManager() {
     m_listeners.push_back(E.monitor.layoutChanged.listen([this] { rescan(); }));
     m_listeners.push_back(E.config.reloaded.listen([this] { rescan(); }));
     m_listeners.push_back(E.render.stage.listen([this](const Event::SRenderStageEvent& e) { render(e); }));
-
-    openSocket();
 }
 
 CManager::~CManager() {
     m_listeners.clear();
     m_ptrFocusListener.reset();
     m_kbFocusListener.reset();
-    m_connections.clear();
     m_watched.clear();
 
     for (const auto& W : m_wrappedPopups) {
@@ -328,25 +116,46 @@ CManager::~CManager() {
     marks.clear();
 }
 
+void CManager::disconnectAll() {
+    while (!m_connections.empty()) {
+        const auto LAST = std::move(m_connections.back());
+        m_connections.pop_back();
+    }
+}
+
 void CManager::openSocket() {
     m_socketPath = g_pCompositor->m_instancePath + "/.offhand.sock";
     sockaddr_un addr{.sun_family = AF_UNIX};
     if (m_socketPath.size() >= sizeof(addr.sun_path))
         throw std::runtime_error("socket path too long");
     strncpy(addr.sun_path, m_socketPath.c_str(), sizeof(addr.sun_path) - 1);
+    const auto* ADDR = reinterpret_cast<sockaddr*>(&addr);
+
+    // A second copy of the plugin, loaded from another path, must not take over from the first.
+    const int PROBE = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (PROBE < 0)
+        throw std::runtime_error(std::format("cannot create a socket: {}", strerror(errno)));
+    const bool FREE = connect(PROBE, ADDR, sizeof(addr)) != 0 && errno != EAGAIN; // EAGAIN: somebody there, but busy
+    close(PROBE);
+    if (!FREE)
+        throw std::runtime_error("offhand is loaded already");
     unlink(m_socketPath.c_str());
 
     m_listenFd      = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     const auto MASK = umask(0177);
-    const bool OK   = m_listenFd >= 0 && bind(m_listenFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 && listen(m_listenFd, 16) == 0;
+    const bool OK   = m_listenFd >= 0 && bind(m_listenFd, ADDR, sizeof(addr)) == 0 && listen(m_listenFd, 16) == 0;
+    const int  ERR  = errno;
     umask(MASK);
-    if (!OK)
-        throw std::runtime_error(std::format("cannot listen on {}: {}", m_socketPath, strerror(errno)));
+    if (!OK) {
+        if (m_listenFd >= 0)
+            close(m_listenFd);
+        throw std::runtime_error(std::format("cannot listen on {}: {}", m_socketPath, strerror(ERR)));
+    }
 
     m_listenSource = wl_event_loop_add_fd(
         g_pCompositor->m_wlEventLoop, m_listenFd, WL_EVENT_READABLE,
         [](int, uint32_t, void* data) {
-            static_cast<CManager*>(data)->accept();
+            guarded([&] { static_cast<CManager*>(data)->accept(); });
             return 0;
         },
         this);
@@ -355,11 +164,18 @@ void CManager::openSocket() {
 void CManager::accept() {
     while (true) {
         const int FD = accept4(m_listenFd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
-        if (FD < 0)
+        if (FD < 0) {
+            if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) {
+                // It would report the waiting connection again and again; look away for a second.
+                m_acceptPaused = true;
+                wl_event_source_fd_update(m_listenSource, 0);
+                wakeTick(1000);
+            }
             return;
+        }
         ucred     cred{};
         socklen_t len = sizeof(cred);
-        if (getsockopt(FD, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 || cred.uid != getuid()) {
+        if (getsockopt(FD, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 || cred.uid != getuid() || m_connections.size() >= MAX_CONNECTIONS) {
             close(FD);
             continue;
         }
@@ -424,21 +240,36 @@ std::string CManager::status() const {
     return out;
 }
 
+void CManager::keepQuiet(const PHLWINDOW& w, bool quiet) {
+    auto& flag = w->m_requestSuppression.activateFocusOnly;
+    if (quiet && !flag) {
+        flag = true;
+        m_quiet.insert(w.get());
+    } else if (!quiet && m_quiet.erase(w.get()))
+        flag = false;
+}
+
 // ---------------------------------------------------------------- events for the driver
+
+bool CManager::wants(const CConnection& c, const PHLWORKSPACE& ws, const std::string& event) {
+    const bool MINE = c.m_agent && c.m_agent->m_ws == ws;
+    if (MINE && (event == "user" || event == "geometry"))
+        return true;
+    return c.m_events.contains(event) && (MINE || (!c.m_watchWs.empty() && c.m_watchWs == ws->addressableName()));
+}
 
 void CManager::emit(const PHLWORKSPACE& ws, const std::string& event, const std::string& payload) {
     if (!ws)
         return;
-    const bool ALWAYS = event == "user" || event == "geometry";
     for (const auto& C : m_connections) {
-        const bool MINE = C->m_agent && C->m_agent->m_ws == ws;
-        if ((MINE && ALWAYS) || (C->m_events.contains(event) && (MINE || (!C->m_watchWs.empty() && C->m_watchWs == ws->addressableName()))))
+        if (wants(*C, ws, event))
             C->send("* " + event + payload);
     }
 }
 
 void CManager::dirty(const PHLWORKSPACE& ws) {
-    if (!ws)
+    static const std::string EVENT = "dirty";
+    if (!ws || std::ranges::none_of(m_connections, [&](const auto& c) { return wants(*c, ws, EVENT); }))
         return;
     const auto NAME = ws->addressableName();
     auto&      last = m_lastDirty[NAME];
@@ -473,7 +304,7 @@ void CManager::frames() {
     std::erase_if(marks, [&](const auto& m) {
         const auto LEFT = std::chrono::duration_cast<Ms>(m.until - NOW).count();
         if (LEFT < 300)
-            g_pHyprRenderer->damageBox(m.texBox);
+            damageMark(m);
         return LEFT <= 0;
     });
     if (more || !m_pendingDirty.empty())
@@ -498,7 +329,8 @@ void CManager::wakeTick(int ms) {
 
 void CManager::rescan() {
     m_rescan = true;
-    wakeTick();
+    if (!m_connections.empty())
+        wakeTick();
 }
 
 void CManager::watchSurface(SP<CWLSurfaceResource> s, const PHLWORKSPACE& ws) {
@@ -576,17 +408,31 @@ void CManager::tick() {
     m_lastTick = Clock::now();
 
     // connections that died while something was still on the stack
-    std::erase_if(m_connections, [](const auto& c) { return c->m_dead; });
+    const auto DEAD = std::ranges::stable_partition(m_connections, [](const auto& c) { return !c->m_dead; });
+    {
+        const std::vector<std::unique_ptr<CConnection>> GONE(std::make_move_iterator(DEAD.begin()), std::make_move_iterator(DEAD.end()));
+        m_connections.erase(DEAD.begin(), DEAD.end());
+    }
+
+    if (std::exchange(m_acceptPaused, false))
+        wl_event_source_fd_update(m_listenSource, WL_EVENT_READABLE);
+
+    if (m_connections.empty()) {
+        m_watched.clear();
+        return;
+    }
 
     std::set<PHLWORKSPACE> spaces;
     for (auto* A : agents()) {
         if (!A->m_ws)
             continue;
         spaces.insert(A->m_ws);
-        if (const auto GEO = A->geometry(); GEO != A->m_lastGeometry) {
-            if (!A->m_lastGeometry.empty())
-                emit(A->m_ws, "geometry", GEO);
-            A->m_lastGeometry = GEO;
+        if (const auto GEO = A->geometry()) {
+            A->followMonitor();
+            if (*GEO != A->m_lastGeometry) {
+                A->m_lastGeometry = *GEO;
+                emit(A->m_ws, "geometry", *GEO);
+            }
         }
         A->repairKeyboard();
         if (A->m_humanHere) {
@@ -625,7 +471,7 @@ void CManager::tick() {
 // ---------------------------------------------------------------- the human
 
 void CManager::onHumanInput(bool keyboard, std::optional<uint32_t> key) {
-    const auto FOCUS = keyboard ? g_pSeatManager->m_state.keyboardFocus.lock() : g_pSeatManager->m_state.pointerFocus.lock();
+    const auto FOCUS                                 = keyboard ? g_pSeatManager->m_state.keyboardFocus.lock() : g_pSeatManager->m_state.pointerFocus.lock();
     (keyboard ? m_lastHumanKey : m_lastHumanPointer) = Clock::now();
     m_lastHumanClient                                = FOCUS ? FOCUS->client() : nullptr;
 
@@ -650,132 +496,6 @@ void CManager::onHumanInput(bool keyboard, std::optional<uint32_t> key) {
         if (auto* A = agentForWorkspace(win->m_workspace))
             A->onHumanActivity();
     }
-}
-
-// ---------------------------------------------------------------- windows of agents
-
-struct SProcess {
-    pid_t    parent = 0;
-    uint64_t start  = 0; // clock ticks since boot
-};
-
-static std::optional<SProcess> readProcess(pid_t pid) {
-    std::ifstream f(std::format("/proc/{}/stat", pid));
-    std::string   line;
-    if (!std::getline(f, line))
-        return std::nullopt;
-    const auto CLOSE = line.rfind(')');
-    if (CLOSE == std::string::npos)
-        return std::nullopt;
-    std::stringstream        ss(line.substr(CLOSE + 1));
-    std::vector<std::string> fields{std::istream_iterator<std::string>(ss), {}};
-    if (fields.size() < 20)
-        return std::nullopt;
-    return SProcess{static_cast<pid_t>(std::atoi(fields[1].c_str())), std::strtoull(fields[19].c_str(), nullptr, 10)};
-}
-
-static bool descendsFrom(pid_t pid, const std::set<pid_t>& roots) {
-    if (roots.empty())
-        return false;
-    for (int depth = 0; pid > 1 && depth < 16; ++depth) {
-        if (roots.contains(pid))
-            return true;
-        const auto P = readProcess(pid);
-        if (!P)
-            return false;
-        pid = P->parent;
-    }
-    return false;
-}
-
-static int64_t processAgeMs(pid_t pid) {
-    const auto P = readProcess(pid);
-    timespec   ts{};
-    clock_gettime(CLOCK_BOOTTIME, &ts);
-    return P ? ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - static_cast<int64_t>(P->start * 1000 / sysconf(_SC_CLK_TCK)) : 0;
-}
-
-// Which agent caused this window? `full`: class and parent are known already.
-CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
-    const auto PID = w->backend().pid();
-    for (auto* A : agents()) {
-        if (A->m_ws && descendsFrom(PID, A->m_pids))
-            return A;
-    }
-
-    if (full) {
-        if (const auto PARENT = w->backend().parent()) {
-            if (auto* A = agentForWorkspace(PARENT->m_workspace); A && PARENT != Desktop::focusState()->window())
-                return A;
-        }
-    }
-
-    // A program that runs already opened another window: the one who used it last did it.
-    const auto SURF   = w->backend().surface();
-    const auto CLIENT = SURF ? SURF->client() : nullptr;
-    const bool HUMAN  = CLIENT && m_lastHumanClient == CLIENT && since(std::max(m_lastHumanKey, m_lastHumanPointer)) < 1500;
-    CAgent*    best   = nullptr;
-    for (auto* A : agents()) {
-        if (!A->m_ws || HUMAN || since(A->m_lastAction) > 2500 || w->backend().isX11())
-            continue;
-        if (CLIENT && (A->m_ptr.client == CLIENT || A->m_kb.client == CLIENT) && (!best || A->m_lastAction > best->m_lastAction))
-            best = A;
-    }
-    if (best || !full)
-        return best;
-
-    // A single-instance program (terminal servers, browsers) got our start request and opens the
-    // window from a process that ran before. A window of a new process is the human's.
-    std::string cls = w->backend().metadata().appID;
-    std::ranges::transform(cls, cls.begin(), [](unsigned char c) { return std::tolower(c); });
-    for (auto* A : agents()) {
-        const auto AGO = since(A->m_spawnAt);
-        if (!A->m_ws || HUMAN || A->m_spawnStem.empty() || AGO > 15000 || processAgeMs(PID) < AGO)
-            continue;
-        const auto SHORT = A->m_spawnStem.substr(0, A->m_spawnStem.find('-'));
-        const bool NAMED = !cls.empty() && (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)));
-        if (NAMED || AGO < 6000)
-            return A;
-    }
-    return nullptr;
-}
-
-void CManager::onWindowCreate(PHLWINDOW w) {
-    // Before the map handler runs: keeps a window rule from switching the human's workspace.
-    if (adopter(w, false))
-        w->m_state |= WINDOW_STATE_NO_INITIAL_FOCUS;
-}
-
-void CManager::onWindowOpenEarly(PHLWINDOW w) {
-    auto* A = adopter(w, true);
-    if (!A)
-        return;
-    w->m_workspace = A->m_ws;
-    w->m_monitor   = A->m_ws->m_monitor;
-    w->m_state |= WINDOW_STATE_NO_INITIAL_FOCUS;
-    m_adopted.insert(w.get());
-    A->m_spawnStem.clear(); // this request is answered
-}
-
-void CManager::onWindowOpenLate(PHLWINDOW w) {
-    auto* A = agentForWorkspace(w->m_workspace);
-    if (A)
-        w->m_requestSuppression.activateFocusOnly = true;
-    if (m_adopted.erase(w.get())) {
-        // The map handler looked at the human's workspace; a fullscreen window there hides us.
-        if (!Fullscreen::controller()->hasFullscreen(w->m_workspace)) {
-            w->presentation().alpha(WINDOW_ALPHA_FULLSCREEN)->setValueAndWarp(1.F);
-            w->updateFullscreenInputState();
-        }
-        if (A && !w->backend().traits().overrideRedirect)
-            A->m_kbWin = w;
-    }
-    if (w->m_workspace) {
-        emit(w->m_workspace, "window",
-             std::format(" what=open addr=0x{:x} class={} title={}", reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()), encode(w->metadata().title())));
-        dirty(w->m_workspace);
-    }
-    rescan();
 }
 
 // ---------------------------------------------------------------- menus and drags

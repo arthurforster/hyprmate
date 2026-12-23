@@ -88,8 +88,9 @@ static void draw(SP<Render::ITexture> tex, const CBox& global, PHLMONITOR mon, R
 // The tip of the arrow is at (PAD, PAD) of the cursor picture.
 constexpr double PAD = 6;
 
-static void buildCursor(CAgent& a, float scale, int key) {
-    const double S     = key / 2; // cursor size, see `key` below
+static void      buildCursor(CAgent& a, float scale, int key) {
+    const int    SIZE  = key / 2; // the key is made in renderAgent
+    const double S     = SIZE;
     const bool   LABEL = key & 1;
     const auto   PILL  = LABEL ? measure(a.m_name, 12, 220) : Vector2D{};
     const double W = PAD * 2 + std::max(S, S * 0.62 + PILL.x), H = PAD * 2 + S + (LABEL ? PILL.y : 0);
@@ -128,7 +129,7 @@ static void buildCursor(CAgent& a, float scale, int key) {
 
 static std::map<std::pair<uint32_t, int>, SP<Render::ITexture>> rings;
 
-static SP<Render::ITexture> ringTexture(CAgent& a, float scale) {
+static SP<Render::ITexture>                                     ringTexture(CAgent& a, float scale) {
     if (rings.size() > 32)
         rings.clear();
     auto& tex = rings[{a.m_color.getAsHex(), static_cast<int>(scale * 100)}];
@@ -162,6 +163,11 @@ void Offhand::renderAgent(CAgent& a, PHLMONITOR mon, Render::CRenderContext& ctx
     draw(a.m_cursorTex, CBox{a.m_pos - Vector2D{PAD, PAD}, a.m_cursorTexSize}, mon, ctx, ALPHA);
 }
 
+void Offhand::damageMark(const SMark& m) {
+    if (const auto MON = m.ws ? m.ws->m_monitor.lock() : nullptr)
+        g_pHyprRenderer->damageBox(m.texBox.copy().translate(MON->m_position));
+}
+
 void Offhand::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) {
     if (!m.ws || !m.ws->visible() || m.ws->m_monitor != mon)
         return;
@@ -170,7 +176,7 @@ void Offhand::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) 
         const double M    = m.shape == "arrow" ? 90 : 14; // room around the box
         const double W = std::max(m.box.w + 2 * M, PILL.x + 4), H = m.box.h + 2 * M + (m.text.empty() ? 0 : PILL.y + 6);
         // keep the note on the monitor: above the box if there is no space below
-        const bool   ABOVE = !m.text.empty() && m.box.y + m.box.h + M + PILL.y + 6 > mon->m_position.y + mon->m_size.y;
+        const bool   ABOVE = !m.text.empty() && m.box.y + m.box.h + M + PILL.y + 6 > mon->m_size.y;
         const double TOP   = ABOVE ? PILL.y + 6 : 0;
 
         SCanvas      c(W, H, mon->m_scale);
@@ -209,6 +215,6 @@ void Offhand::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) 
         m.texScale = mon->m_scale;
         m.texBox   = CBox{m.box.x - M, m.box.y - M - TOP, W, H};
     }
-    const auto  LEFT  = std::chrono::duration_cast<Ms>(m.until - Clock::now()).count();
-    draw(m.tex, m.texBox, mon, ctx, std::clamp(LEFT / 250.F, 0.F, 1.F));
+    const auto LEFT = std::chrono::duration_cast<Ms>(m.until - Clock::now()).count();
+    draw(m.tex, m.texBox.copy().translate(mon->m_position), mon, ctx, std::clamp(LEFT / 250.F, 0.F, 1.F));
 }

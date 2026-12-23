@@ -8,7 +8,7 @@ url="https://github.com/arthurforster/hyprpointer"
 license=('MIT')
 # The plugin only loads into the Hyprland it was built against. This is not a versioned dependency on
 # purpose: it would block every system update that contains Hyprland. offhand.hook reminds instead.
-depends=('hyprland' 'pango' 'cairo' 'libxkbcommon' 'glib2' 'glibc' 'libgcc' 'libstdc++')
+depends=('hyprland' 'pango' 'cairo' 'libxkbcommon' 'libxcb' 'glib2' 'glibc' 'libgcc' 'libstdc++')
 makedepends=('git' 'rust')
 optdepends=('ffmpeg: offhand record')
 provides=("${pkgname%-git}")

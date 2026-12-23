@@ -11,22 +11,26 @@ namespace Offhand::Seat {
     inline uint32_t timeOverride = 0;
 
     void            ptrEnter(SP<CWLSurfaceResource> surf, const Vector2D& local, bool human = false);
-    void ptrLeave(SP<CWLSurfaceResource> surf);
-    void ptrMotion(wl_client* client, const Vector2D& local);
-    void ptrButton(wl_client* client, uint32_t button, bool pressed);
-    void ptrAxis(wl_client* client, wl_pointer_axis axis, double notches);
-    void ptrFrame(wl_client* client);
+    void            ptrLeave(SP<CWLSurfaceResource> surf);
+    void            ptrMotion(wl_client* client, const Vector2D& local);
+    void            ptrButton(wl_client* client, uint32_t button, bool pressed);
+    void            ptrAxis(wl_client* client, wl_pointer_axis axis, double notches);
+    void            ptrFrame(wl_client* client);
 
-    void kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& keys = {});
-    void kbLeave(SP<CWLSurfaceResource> surf);
-    void kbKey(wl_client* client, uint32_t code, bool pressed);
-    void kbMods(wl_client* client, uint32_t depressed);
-    void kbAgentKeymap(wl_client* client);
+    void            kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& keys = {});
+    void            kbLeave(SP<CWLSurfaceResource> surf);
+    void            kbKey(wl_client* client, uint32_t code, bool pressed);
+    void            kbMods(wl_client* client, uint32_t depressed);
+    void            kbAgentKeymap(wl_client* client);
     // keymap and modifiers of the human's keyboard
     void kbHumanKeymap(wl_client* client);
     void kbHumanMods(wl_client* client);
     // detects that Hyprland sent the client another keymap in the meantime
     size_t kbKeymapMark(wl_client* client);
+
+    // Is the human's pointer / keyboard focus inside this client?
+    bool humanPointerIn(wl_client* client);
+    bool humanKeyboardIn(wl_client* client);
 
     // Was this serial handed out with an agent's button press or key?
     bool isAgentSerial(uint32_t serial);

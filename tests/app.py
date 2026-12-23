@@ -44,6 +44,8 @@ def window(app, n):
     button.connect("clicked", lambda *_: log("clicked"))
     box.append(button)
     menu_button = Gtk.MenuButton(label="menu", menu_model=menu, height_request=60)
+    menu_button.get_popover().connect("map", lambda _: log("menu opened"))
+    menu_button.get_popover().connect("unmap", lambda _: log("menu closed"))
     box.append(menu_button)
     entry = Gtk.Entry(height_request=60)
     entry.connect("changed", lambda e: log("text", text=e.get_text()))

@@ -23,6 +23,7 @@
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/ViewHitTester.hpp>
@@ -61,8 +62,8 @@ namespace Offhand {
         return std::chrono::duration_cast<Ms>(Clock::now() - tp).count();
     }
 
-    // Reported to the client as `err code=... msg=...`.
-    // A command failed; code is one of the error codes of docs/protocol.md.
+    // A command failed; reported to the client as `err code=... msg=...`.
+    // code is one of the error codes of docs/protocol.md.
     struct SError : std::exception {
         SError(std::string code_, std::string msg_) : code(std::move(code_)), msg(std::move(msg_)) {}
         const char* what() const noexcept override {
@@ -70,6 +71,17 @@ namespace Offhand {
         }
         std::string code, msg;
     };
+
+    // An exception that reaches C code or Hyprland's event loop ends the session. Timers, sockets
+    // and scripts of the user therefore call the plugin through this.
+    template <typename F>
+    void guarded(F&& f) noexcept {
+        try {
+            f();
+        } catch (const std::exception& e) { LOG(Log::ERR, "[offhand] {}", e.what()); } catch (...) {
+            LOG(Log::ERR, "[offhand] unknown exception");
+        }
+    }
 
     struct SConfig {
         SP<Config::Values::CIntValue> glideMs, graceMs, showCursor, showLabel, cursorSize;

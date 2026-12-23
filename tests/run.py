@@ -8,6 +8,8 @@ windows, type, and create a virtual keyboard and mouse. See docs/testing.md.
 import json
 import os
 import random
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -108,6 +110,7 @@ class Session:
             a.close()
         for c in query("clients"):
             subprocess.run(["kill", str(c["pid"])], stderr=subprocess.DEVNULL, check=False)
+        subprocess.run(["pkill", "-f", self.dir], check=False)  # helpers without a window
         for p in self.procs:
             p.terminate()
         until(lambda: not query("clients"), "windows closed")
@@ -134,6 +137,24 @@ class GtkApp:
 
         w, layout = until(settled, "layout", 15)
         return {"x": float(w["x"]) + layout[0], "y": float(w["y"]) + layout[1]}
+
+
+def refused(agent, code, command, **args):
+    try:
+        agent.do(command, **args)
+    except AgentError as e:
+        equal(e.code, code, command)
+    else:
+        raise AssertionError(f"{command} should have failed with {code}")
+
+
+def hyprland_pid():
+    return int(subprocess.run(["pidof", "Hyprland"], capture_output=True, text=True, check=True).stdout.split()[0])
+
+
+def hyprland_memory():
+    with open(f"/proc/{hyprland_pid()}/statm", encoding="ascii") as f:
+        return int(f.read().split()[1]) * 4096 // 1_000_000
 
 
 def window(agent, cls, timeout=8):
@@ -233,13 +254,18 @@ def toolkit(s):
 
     # menu with the keyboard, then with the mouse
     p = app.point(a, w, "menu")
-    a.do("click", **p)
-    time.sleep(0.5 * SLOW)
+
+    def open_menu():
+        count = len(app.log("menu opened"))
+        a.do("click", **p)
+        until(lambda: len(app.log("menu opened")) > count, "menu opened")
+        assert a.do("settle", quiet=300, min=300, timeout=20000)["settled"] == "1", "menu drawn"
+
+    open_menu()
     s.human.type("human")  # an open menu of the agent must not swallow the human's keys
     a.do("key", keys="Down Down Return")
-    until(lambda: app.log("menu"), "menu item chosen with the keyboard")
-    a.do("click", **p)
-    time.sleep(0.5 * SLOW)
+    until(lambda: app.log("menu") and app.log("menu closed"), "menu item chosen with the keyboard")
+    open_menu()
     a.do("click", x=p["x"], y=p["y"] + 60)
     until(lambda: len(app.log("menu")) == 2, "menu item chosen with the mouse")
     s.human.type(" ok\n")
@@ -287,6 +313,7 @@ def chromium(s):
         return title and json.loads(title[title.index("{") : title.rindex("}") + 1])
 
     until(state, "page loaded", 30)
+    a.do("settle", quiet=500, min=500, timeout=20000)  # Chromium ignores input before the first picture
     w = a.do("windows")[0]
 
     def at(x, y):
@@ -327,6 +354,91 @@ def x11(s):
 
 
 @test
+def x11_focus(s):
+    """X11 has one keyboard focus. An agent that is done must not take it along."""
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f'xterm -class robot -u8 -e "{s.cat("agent")}"')
+    window(a, "robot", 15)
+    a.do("type", text="agent\n")
+    s.human_window("xterm", "-class", "human", "-e", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    s.human.type("one\n")
+    refused(a, "busy", "type", text="no\n")
+    a.do("release")
+    s.human.type("two\n")
+    s.expect("human", "one\ntwo\n")
+    s.expect("agent", "agent\n")
+
+
+@test
+def x11_two_agents(s):
+    """Two agents take turns with the one keyboard focus of X11, word by word."""
+    pairs = [(s.agent(name, ws), name) for name, ws in (("a", 2), ("b", 3))]
+    for agent, name in pairs:
+        agent.do("spawn", cmd=f'xterm -class robot{name} -u8 -e "{s.cat(name)}"')
+        window(agent, f"robot{name}", 15)
+    for i in range(4):
+        for agent, reply in [(agent, agent.send("type", text=f"{name}{i} and more text\n")) for agent, name in pairs]:
+            assert agent.wait(reply)[0]
+    for _, name in pairs:
+        s.expect(name, "".join(f"{name}{i} and more text\n" for i in range(4)))
+
+
+@test
+def window_dies(s):
+    """A window that closes in the middle of a gesture must not leave buttons or keys pressed."""
+    a, app = s.agent("one", 2), GtkApp(s)
+    a.do("spawn", cmd=app.command("robot", 2))
+    window(a, "robot", 30)
+    until(lambda: len(a.do("windows")) == 2, "two windows", 15)
+    victim, other = a.do("windows")
+    middle = {k: float(victim[k]) + float(victim["w" if k == "x" else "h"]) / 2 for k in "xy"}
+    a.do("down", **middle)
+    a.do("close", win=victim["addr"])
+    until(lambda: len(a.do("windows")) == 1, "one window")
+    a.do("move", x=float(other["x"]) + 50, y=float(other["y"]) + 50)
+    assert next(i for i in a.do("status") if i["name"] == "one"), "status"
+    s.agent("two", 3)
+    a.do("click", x=float(other["x"]) + 50, y=float(other["y"]) + 50)
+
+
+@test
+def whose_window(s):
+    """A program that runs already opens a window for whoever asked for it."""
+    s.run("foot", "--server")
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    a = s.agent("one", 2)
+    a.do("spawn", cmd="sh -c 'sleep 0.2; footclient -a robot'")
+    window(a, "robot")
+    a.do("spawn", cmd="sleep 30")
+    s.human.type("x")
+    s.run("footclient", "-a", "mine")
+    mine = until(lambda: next((c for c in query("clients") if c["class"] == "mine"), None), "the human's window")
+    equal(mine["workspace"]["id"], 1, "workspace of the human's window")
+
+
+@test
+def monitor_unplugged(s):
+    """The workspace moves to another monitor while the agent works."""
+    ctl("eval", 'hl.monitor({ output = "T1", mode = "1000x600@60", position = "auto", scale = 1 })')
+    ctl("output", "create", "headless", "T1")
+    until(lambda: any(m["name"] == "T1" for m in query("monitors")), "second monitor")
+    a = Agent("one")
+    s.agents.append(a)
+    equal(a.do("claim", ws=5, monitor="T1")["w"], "1000", "width")
+    a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
+    window(a, "robot")
+    a.do("move", x=900, y=500)
+    pending = a.send("type", text="a" * 3000 + "\n")
+    ctl("output", "remove", "T1")
+    assert a.wait(pending)[0]
+    where = until(lambda: next((i for i in [a.do("info")] if i["w"] != "1000"), None), "new monitor")
+    equal((where["x"], where["y"]), ("900", "500"), "pointer")
+    a.do("click", x=200, y=200)
+    a.do("type", text="b\n")
+    s.expect("agent", "a" * 3000 + "\nb\n")
+
+
+@test
 def fullscreen_human(s):
     """The human watches something in fullscreen; new windows of the agent must not disturb."""
     s.human_window("foot", "-F", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
@@ -346,11 +458,16 @@ def human_first(s):
     a = s.agent("one", 1)
     a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
     window(a, "robot")
-    s.human.click(0.5, 0.5)
-    s.human.type("human")
-    start = time.time()
-    reply = a.do("type", text=" agent\n")
-    assert reply.get("user") == "1" and time.time() - start > 0.3, reply
+    ctl("eval", "hl.config({ plugin = { offhand = { grace_ms = 5000 } } })")
+    try:
+        s.human.click(0.5, 0.5)
+        s.human.type("human")
+        until(lambda: a.do("info")["user_here"] == "1", "Hyprland has seen the human")
+        start = time.time()
+        reply = a.do("type", text=" agent\n")
+    finally:
+        ctl("eval", "hl.config({ plugin = { offhand = { grace_ms = 1200 } } })")
+    assert reply.get("user") == "1" and time.time() - start > 1, reply
     s.expect("agent", "human agent\n")
 
 
@@ -382,11 +499,9 @@ def two_agents(s):
     assert all(agent.wait(i)[0] for agent, i in ids)
     s.expect("a", "".join(f"a{i} ä\n" for i in range(10)))
     s.expect("b", "".join(f"b{i} ö\n" for i in range(10)))
-    try:
-        s.agent("three", 2)
-        raise AssertionError("a workspace was claimed twice")
-    except AgentError as e:
-        equal(e.code, "claimed")
+    c = Agent("three")
+    s.agents.append(c)
+    refused(c, "claimed", "claim", ws=2)
 
 
 @test
@@ -398,35 +513,59 @@ def stop_and_resume(s):
     ctl("offhand", "stop")
     ok, reply, _ = a.wait(pending)
     assert not ok and reply["code"] == "stopped", reply
-    try:
-        a.do("type", text="no")
-        raise AssertionError("typed while stopped")
-    except AgentError as e:
-        equal(e.code, "stopped")
+    refused(a, "stopped", "type", text="no")
     ctl("offhand", "resume")
     a.do("key", keys="Return")
+
+
+@test
+def held_key(s):
+    """Applications repeat a key themselves: stop and cancel must let go of it."""
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"foot -a robot sh -c 'stty -icanon -echo; exec cat > {s.dir}/agent'")
+    window(a, "robot")
+    for command in (lambda: ctl("offhand", "stop"), lambda: a.do("cancel")):
+        a.send("key", keys="b", hold=9000)
+        before = len(s.file("agent"))
+        until(lambda n=before: len(s.file("agent")) > n, "the key repeats")
+        command()
+        time.sleep(1 * SLOW)
+        count = len(s.file("agent"))
+        time.sleep(1 * SLOW)
+        equal(len(s.file("agent")), count, "characters after letting go")
+        ctl("offhand", "resume")
+
+
+@test
+def last_words(s):
+    """`echo "1 stop" | nc -U ...`: a command counts even if the connection closes right after it."""
+    os.kill(hyprland_pid(), signal.SIGSTOP)  # so that it sees the command and the end together
+    try:
+        a = Agent("one", hello=False)
+        a.sock.sendall(b"1 stop\n")
+        a.close()
+    finally:
+        os.kill(hyprland_pid(), signal.SIGCONT)
+    until(lambda: "(stopped)" in ctl("offhand", "status"), "stopped")
+    ctl("offhand", "resume")
 
 
 @test
 def errors(s):
     a = Agent("one")
     s.agents.append(a)
-    for command, args, code in (
-        ("click", {"x": 1, "y": 1}, "noclaim"),
-        ("claim", {"ws": "2"}, None),
-        ("click", {"x": 99999, "y": 1}, "outside"),
-        ("click", {"x": 100, "y": 100}, "nowindow"),
-        ("click", {"x": "nan", "y": 1}, "proto"),
-        ("key", {"keys": "ctrl+nonsense"}, "nokey"),
-        ("type", {"text": "x"}, "nowindow"),
-        ("focus", {"win": "0x1"}, "nowindow"),
-        ("fly", {}, "proto"),
+    refused(a, "noclaim", "click", x=1, y=1)
+    a.do("claim", ws=2)
+    for code, command, args in (
+        ("outside", "click", {"x": 99999, "y": 1}),
+        ("nowindow", "click", {"x": 100, "y": 100}),
+        ("proto", "click", {"x": "nan", "y": 1}),
+        ("nokey", "key", {"keys": "ctrl+nonsense"}),
+        ("nowindow", "type", {"text": "x"}),
+        ("nowindow", "focus", {"win": "0x1"}),
+        ("proto", "fly", {}),
     ):
-        try:
-            a.do(command, **args)
-            equal(None, code, command)
-        except AgentError as e:
-            equal(e.code, code, command)
+        refused(a, code, command, **args)
 
 
 @test
@@ -552,13 +691,7 @@ def garbage(s):
 @test
 def never_reads(s):
     """A client that does not read its replies must not fill the compositor's memory."""
-    pid = subprocess.run(["pidof", "Hyprland"], capture_output=True, text=True, check=True).stdout.split()[0]
-
-    def memory():
-        with open(f"/proc/{pid}/statm", encoding="ascii") as f:
-            return int(f.read().split()[1]) * 4096 // 1_000_000
-
-    before = memory()
+    before = hyprland_memory()
     a = Agent("deaf", timeout=5)
     s.agents.append(a)
     try:
@@ -567,7 +700,32 @@ def never_reads(s):
     except OSError:
         pass
     until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers", 20)
-    assert memory() - before < 30, f"{memory() - before} MB more"
+    assert hyprland_memory() - before < 30, f"{hyprland_memory() - before} MB more"
+
+
+@test
+def limits(s):
+    """Too many connections, commands and marks."""
+    before = hyprland_memory()
+    crowd = [Agent(hello=False) for _ in range(100)]
+    until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers")
+    for c in crowd:
+        c.close()
+
+    a = until(lambda: s.agent("one", 1), "claim after the crowd")
+    ids = [a.send("settle", quiet=60000, min=60000, timeout=60000)] + [a.send("info") for _ in range(1000)]
+    codes = [a.wait(i)[1].get("code") for i in ids[500:]]
+    equal(set(codes), {"failed"}, "commands beyond the limit")
+    a.do("cancel")
+
+    a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
+    window(a, "robot")
+    a.do("drag", path=":".join(f"{200 + i % 300},{200 + i % 200}" for i in range(5000)))
+
+    for _ in range(50):
+        a.do("mark", x=10, y=10, w=1e300, h=1e300, text="ä" * 100_000, ms=3000)
+    until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers")
+    assert hyprland_memory() - before < 100, f"{hyprland_memory() - before} MB more"
 
 
 @test
@@ -592,6 +750,19 @@ def reload_plugin(s):
         a.close()
         s.agents.clear()
     s.expect("human", typed)
+
+
+@test
+def second_copy(s):
+    """Loading another copy fails cleanly and leaves the first one alone."""
+    path = os.environ.get("OFFHAND_PLUGIN")
+    if not path:
+        raise unittest.SkipTest("OFFHAND_PLUGIN is not set")
+    shutil.copy(path, f"{s.dir}/copy.so")
+    ctl("plugin", "load", f"{s.dir}/copy.so")
+    time.sleep(1 * SLOW)
+    equal(ctl("plugin", "list").count("Plugin offhand"), 1, "plugins")
+    s.agent("one", 2)
 
 
 def main():

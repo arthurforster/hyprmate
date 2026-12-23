@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build, warnings are errors
-        run: make -j"$(nproc)" CXXFLAGS="-O2 -Werror"
+        run: make -j"$(nproc)" CXXFLAGS="-O2 -Werror -D_GLIBCXX_ASSERTIONS"
       - name: clang-format
         run: clang-format --dry-run --Werror src/*
       - name: clang-tidy
