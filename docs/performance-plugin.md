@@ -7,7 +7,8 @@ has [its own page](performance-driver.md).
 graphics rendered by the processor. Everything is far slower there than on a real computer, so times say
 little; shares, counts and comparisons are what to look at.
 
-**Not measured:** a real graphics card, a real desktop, a Raspberry Pi.
+**Not measured here:** a real graphics card, see the [report](reports/hardware-radeon-780m-rx7600m.md) of one; a
+Raspberry Pi.
 
 **Load:** one agent on a hidden workspace types into a terminal, moves, clicks, scrolls and asks for
 information, 20 to 100 rounds of seven commands.
@@ -56,7 +57,10 @@ Median and 95th percentile in the VM, 60 rounds:
 | `click` | 20 ms | 21 ms | about 19 ms |
 
 The waits on purpose give programs the chance to notice the pointer before the button goes down, as they
-would with a hand. `key` and `scroll` came right after commands that made the terminal draw, so they
+would with a hand. Browsers ignore the pointer until a drop-down list is gone and for a moment longer, so the
+pointer waits for that too: until 0.1 s after a popup has closed, and 0.25 s after Return, Escape or Space in
+windows with subsurfaces, such as Firefox, where nothing tells whether a list was open. Other windows no longer
+wait: the hardware report showed 267 ms for `scroll` in a terminal for this reason. `key` and `scroll` came right after commands that made the terminal draw, so they
 mostly measured the slow drawing of the VM and are left out.
 
 ## Good to know

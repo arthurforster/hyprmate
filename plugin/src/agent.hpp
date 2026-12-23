@@ -108,6 +108,8 @@ namespace Hyprmate {
 
         PHLWINDOWREF                       m_kbWin, m_activeWin;
         std::vector<WP<CXDGPopupResource>> m_popups;
+        WP<CWLSurfaceResource>             m_closingPopup;
+        Clock::time_point                  m_closingAt;
         Clock::time_point                  m_innerMenuAt; // when the last key or click went out that may close one
         WP<CWLDataSourceResource>          m_selection;
         WP<CWLDataOfferResource>           m_offer; // what m_kb.client got of it
@@ -185,7 +187,9 @@ namespace Hyprmate {
         Task                    ensureKeyboard();
         Task                    menuCloses(WP<CWLSurfaceResource> menu);
         WP<CWLSurfaceResource>  openMenu();
-        Task                    innerMenuCloses();
+        WP<CWLSurfaceResource>  openPopup();
+        void                    mayClosePopup();
+        Task                    popupCloses();
         Task                    xFocusArrived(PHLWINDOW w);
         Task                    answered(PHLWINDOW w);
         void                    releaseKeyboard(std::optional<uint32_t> newKey = std::nullopt);

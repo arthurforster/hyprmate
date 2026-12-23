@@ -254,7 +254,7 @@ Task CAgent::glide(Vector2D to) {
 // Glide, then put the pointer on whatever is there and give the application one beat to
 // react to the hover (buttons that only exist on hover, menus that track the pointer).
 Task CAgent::hover(Vector2D to) {
-    co_await innerMenuCloses();
+    co_await popupCloses();
     co_await humanClear();
     co_await glide(to);
     co_await clientFree(target(to).surf->client());
@@ -287,6 +287,7 @@ void CAgent::press(uint32_t button) {
         if (P && P->m_surface && P->m_surface->m_surface && P->m_surface->m_surface->client() != m_ptr.client)
             P->done();
     }
+    mayClosePopup();
     m_ptr.buttons.insert(button);
     m_ptr.lost = false;
     Seat::ptrButton(m_ptr.client, button, true);

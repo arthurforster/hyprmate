@@ -55,11 +55,44 @@ Task CAgent::menuCloses(WP<CWLSurfaceResource> menu) {
         co_await sleep(5);
 }
 
-// Firefox draws drop-down lists into its window, so nothing tells that one is open. Until it is taken
-// down, 0.1 s after the choice or later, clicks and scrolling come to nothing.
-Task CAgent::innerMenuCloses() {
+// Any popup of the window in use. Chromium does not ask for the keyboard when it opens a drop-down list, so
+// openMenu() does not know that one.
+WP<CWLSurfaceResource> CAgent::openPopup() {
+    if (const auto MENU = openMenu())
+        return MENU;
+    const auto             W = m_kbWin.lock();
+    WP<CWLSurfaceResource> found;
+    if (validMapped(W) && !W->backend().isX11() && W->popupHead()) {
+        const auto LOOK = [](const SP<CPopup>& p, void* data) {
+            if (p->mapped() && p->wlSurface() && p->wlSurface()->resource())
+                *static_cast<WP<CWLSurfaceResource>*>(data) = p->wlSurface()->resource();
+        };
+        W->popupHead()->breadthfirst(LOOK, &found);
+    }
+    return found;
+}
+
+// To be called before a key or click that may close a popup.
+void CAgent::mayClosePopup() {
+    m_closingPopup = openPopup();
+    if (m_closingPopup)
+        m_closingAt = Clock::now();
+}
+
+// Until a drop-down list is gone and for a moment longer, clicks and scrolling come to nothing.
+Task CAgent::popupCloses() {
+    // Firefox draws lists into a subsurface of its window, so nothing tells whether one is open. It takes
+    // them down 0.1 s after the choice or later.
     if (const auto LEFT = 250 - since(m_innerMenuAt); LEFT > 0)
         co_await sleep(static_cast<int>(LEFT));
+
+    const auto POPUP = std::exchange(m_closingPopup, {});
+    if (since(std::exchange(m_closingAt, {})) > 1000)
+        co_return;
+    for (int i = 0; POPUP && POPUP->m_mapped && openPopup() == POPUP && i < 60; ++i)
+        co_await sleep(5);
+    if (!openPopup()) // else it is a submenu
+        co_await sleep(100);
 }
 
 SP<CWLSurfaceResource> CAgent::kbSurface() {
@@ -382,7 +415,10 @@ Task CAgent::doKey(const Args& a) {
     for (const auto& S : strokes) {
         co_await humanClear();
         co_await ensureKeyboard();
-        const auto MENU = CLOSES_MENUS.contains(S.code) ? openMenu() : WP<CWLSurfaceResource>{};
+        const bool CLOSES = CLOSES_MENUS.contains(S.code);
+        const auto MENU   = CLOSES ? openMenu() : WP<CWLSurfaceResource>{};
+        if (CLOSES)
+            mayClosePopup();
         if (HOLD > 0) {
             changeMods(m_mods, S.mods);
             Seat::kbKey(m_kb.client, S.code, true);
@@ -391,7 +427,7 @@ Task CAgent::doKey(const Args& a) {
         } else
             sendStroke(S.code, S.mods);
         releaseKeys();
-        if (CLOSES_MENUS.contains(S.code))
+        if (const auto SURF = m_kb.surf.lock(); CLOSES && SURF && !SURF->m_subsurfaces.empty())
             m_innerMenuAt = Clock::now();
         manager->startFrames();
         co_await sleep(5);
