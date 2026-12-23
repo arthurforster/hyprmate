@@ -108,6 +108,7 @@ namespace Hyprmate {
 
         PHLWINDOWREF                       m_kbWin, m_activeWin;
         std::vector<WP<CXDGPopupResource>> m_popups;
+        Clock::time_point                  m_innerMenuAt; // when the last key or click went out that may close one
         WP<CWLDataSourceResource>          m_selection;
         WP<CWLDataOfferResource>           m_offer; // what m_kb.client got of it
         std::set<pid_t>                    m_pids;  // programs this agent started
@@ -184,6 +185,7 @@ namespace Hyprmate {
         Task                    ensureKeyboard();
         Task                    menuCloses(WP<CWLSurfaceResource> menu);
         WP<CWLSurfaceResource>  openMenu();
+        Task                    innerMenuCloses();
         Task                    xFocusArrived(PHLWINDOW w);
         Task                    answered(PHLWINDOW w);
         void                    releaseKeyboard(std::optional<uint32_t> newKey = std::nullopt);

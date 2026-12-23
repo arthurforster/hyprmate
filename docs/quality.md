@@ -37,6 +37,7 @@ The more interesting mistakes, all fixed and most of them with a test:
 - What an agent copied replaced the human's clipboard, and pasting did not work reliably.
 - Text got lost in Qt programs directly after a change of the window, and in all programs while a menu was
   still closing.
+- In Firefox, clicks and scrolling directly after a choice in a drop-down list got lost.
 - If the window an agent typed into was closed, the text could go into the next one. Now it is an error.
 - A click of an agent could count as a click of the human when a program asked Hyprland for the focus.
 - Stop did not survive reloading the plugin.

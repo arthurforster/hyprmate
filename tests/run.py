@@ -440,15 +440,15 @@ def browser(s, command):
     a.do("click", **at(100, 30))
     s.human.type("human ")
     a.do("type", text="Grüße 你好 {}")
-    until(lambda: state()["text"] == "Grüße 你好 {}", "text field")
+    until(lambda: state()["text"] == "Grüße 你好 {}", "text field", 15)  # Firefox is still starting
     a.do("click", **at(100, 150))
     until(lambda: state()["clicks"] == 1, "button")
     a.do("click", **at(100, 90))
     time.sleep(SLOW)
     s.human.type("types\n")  # the open drop-down must survive this
     a.do("key", keys="Down Down Return")
+    a.do("scroll", **at(500, 300), dy=5)  # at once: must not get lost while the drop-down closes
     until(lambda: state()["choice"] == "three", "drop-down")
-    a.do("scroll", **at(500, 300), dy=5)
     until(lambda: state()["scrolled"], "scrolled")
     assert state()["trusted"], "untrusted events"
     s.expect("human", "human types\n")
@@ -505,6 +505,15 @@ def locked(s):
     a.do("spawn", cmd=f"sh -c 'while ! pidof hyprlock; do sleep 0.1; done; sleep {3 * SLOW}; exec foot -a late -T secret sleep {SLOW}'")
     s.run("hyprlock", "--no-fade-in", "--immediate-render", "-c", f"{HERE}/hyprlock.conf")
     lock = s.procs[-1]
+
+    def unlock():
+        """Works only after it has drawn the lock screen. Not in quick succession, that can hang it."""
+        lock.send_signal(signal.SIGUSR1)
+        try:
+            return lock.wait(SLOW) is not None
+        except subprocess.TimeoutExpired:
+            return False
+
     try:
         until(lambda: refusal(a, "windows") == "locked", "locked", 15)
         refused(a, "locked", "click", x=100, y=100)
@@ -516,8 +525,7 @@ def locked(s):
         until(lambda: a.do("info") and any(e.get("what") == "close" for _, e in a.events), "it closes behind the lock")
         assert "secret" not in str(a.events), a.events
     finally:
-        # unlocks, but not before it has drawn the lock screen
-        until(lambda: lock.send_signal(signal.SIGUSR1) or lock.poll() is not None, "hyprlock ends", 20)
+        until(unlock, "hyprlock ends", 20)
     until(lambda: refusal(a, "windows") is None, "unlocked")
     a.do("focus", win=w["addr"])
     a.do("type", text="yes\n")

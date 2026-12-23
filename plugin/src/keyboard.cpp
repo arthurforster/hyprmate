@@ -55,6 +55,13 @@ Task CAgent::menuCloses(WP<CWLSurfaceResource> menu) {
         co_await sleep(5);
 }
 
+// Firefox draws drop-down lists into its window, so nothing tells that one is open. Until it is taken
+// down, 0.1 s after the choice or later, clicks and scrolling come to nothing.
+Task CAgent::innerMenuCloses() {
+    if (const auto LEFT = 250 - since(m_innerMenuAt); LEFT > 0)
+        co_await sleep(static_cast<int>(LEFT));
+}
+
 SP<CWLSurfaceResource> CAgent::kbSurface() {
     if (const auto MENU = openMenu().lock())
         return MENU;
@@ -384,6 +391,8 @@ Task CAgent::doKey(const Args& a) {
         } else
             sendStroke(S.code, S.mods);
         releaseKeys();
+        if (CLOSES_MENUS.contains(S.code))
+            m_innerMenuAt = Clock::now();
         manager->startFrames();
         co_await sleep(5);
         co_await menuCloses(MENU);
