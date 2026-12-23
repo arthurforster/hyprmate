@@ -68,8 +68,9 @@ namespace Offhand {
         Vector2D          m_origin; // of the monitor that m_pos belongs to
         bool              m_hasPos = false;
         Clock::time_point m_clickAt, m_lastAction, m_lastCommit, m_humanUntil;
-        bool              m_humanHere = false;
-        bool              m_kbChosen  = false; // m_kbWin was set since the claim
+        bool              m_humanHere     = false;
+        bool              m_kbChosen      = false; // m_kbWin was set since the claim
+        bool              m_spawnLauncher = false; // the last program started may ask a running one for a window
 
         // cached cursor picture
         SP<Render::ITexture> m_cursorTex;
@@ -100,7 +101,6 @@ namespace Offhand {
         std::vector<WP<CXDGPopupResource>> m_popups;
         std::set<pid_t>                    m_pids; // programs this agent started
         std::string                        m_spawnStem;
-        bool                               m_spawnLauncher = false; // it may ask a running program for a window
         Clock::time_point                  m_spawnAt;
 
       private:
