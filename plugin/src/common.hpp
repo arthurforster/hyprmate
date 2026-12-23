@@ -1,0 +1,73 @@
+#pragma once
+
+#include <hyprland/src/includes.hpp>
+#include <any>
+#include <chrono>
+#include <coroutine>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <exception>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include <linux/input-event-codes.h>
+
+#include <hyprland/src/plugins/PluginAPI.hpp>
+#include <hyprland/src/Compositor.hpp>
+#include <hyprland/src/config/ConfigValue.hpp>
+#include <hyprland/src/config/values/types/IntValue.hpp>
+#include <hyprland/src/desktop/state/FocusState.hpp>
+#include <hyprland/src/desktop/state/ViewHitTester.hpp>
+#include <hyprland/src/desktop/state/ViewState.hpp>
+#include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/view/Popup.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/helpers/time/Time.hpp>
+#include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/managers/SessionLockManager.hpp>
+#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/protocols/XDGShell.hpp>
+#include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/protocols/core/DataDevice.hpp>
+#include <hyprland/src/protocols/core/Seat.hpp>
+#include <hyprland/src/protocols/core/Subcompositor.hpp>
+#include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/workspace/HLWorkspace.hpp>
+
+namespace HP {
+    inline HANDLE handle = nullptr;
+
+    using Clock = std::chrono::steady_clock;
+    using Ms    = std::chrono::milliseconds;
+
+    inline uint32_t nowMs() {
+        return std::chrono::duration_cast<Ms>(Clock::now().time_since_epoch()).count();
+    }
+
+    inline int64_t since(Clock::time_point tp) {
+        return std::chrono::duration_cast<Ms>(Clock::now() - tp).count();
+    }
+
+    // Reported to the client as `err code=... msg=...`.
+    struct SError {
+        std::string code, msg;
+    };
+
+    struct SConfig {
+        SP<Config::Values::CIntValue> glideMs, graceMs, showCursor, showLabel, cursorSize;
+    };
+    inline SConfig config;
+}
