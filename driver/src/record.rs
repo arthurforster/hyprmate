@@ -1,6 +1,6 @@
 //! `offhand record`: raw frames to ffmpeg at a constant rate, with the agent's pointer.
 
-use crate::capture::Mode;
+use crate::capture::{Error, Mode};
 use crate::instance::Instance;
 use crate::picture::{Crop, Scaler};
 use crate::pump::{Cursor, Feed};
@@ -32,7 +32,7 @@ struct Latest {
     pixels: Vec<u8>,
     size: (u32, u32),
     count: u64,
-    error: Option<String>,
+    error: Option<Error>,
 }
 
 pub fn run(instance: Instance, o: Options) -> Result<(), String> {
@@ -74,7 +74,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
     let (width, height) = {
         let s = latest.1.wait_while(latest.0.lock().unwrap(), |s| s.count == 0 && s.error.is_none()).unwrap();
         match &s.error {
-            Some(e) => return Err(e.clone()),
+            Some(e) => return Err(e.to_string()),
             None => s.size,
         }
     };
@@ -93,12 +93,24 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
     let (mut written, mut drawn): (u64, (u64, Option<Cursor>)) = (0, (0, None));
     let mut picture = Vec::new();
     let mut broken = false;
+    let (mut reported, mut gone) = (None, None);
     while !INTERRUPTED.load(Ordering::Relaxed) && o.seconds.is_none_or(|s| (written as f64) < s * o.fps as f64) {
         let due = start + Duration::from_secs_f64(written as f64 / o.fps as f64);
         std::thread::sleep(due.saturating_duration_since(Instant::now()));
         let cursor = board.cursor();
         {
             let s = latest.0.lock().unwrap();
+            match &s.error {
+                Some(e @ Error::Gone(_)) => {
+                    gone = Some(format!("the recording ended early: {e}"));
+                    break;
+                }
+                Some(e) if reported.as_ref() != Some(e) => {
+                    eprintln!("offhand: no new picture: {e}");
+                    reported = Some(e.clone());
+                }
+                _ => {}
+            }
             if drawn != (s.count, cursor.clone()) {
                 picture.clone_from(&s.pixels);
                 drawn = (s.count, cursor);
@@ -123,5 +135,5 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
         return Err(format!("ffmpeg failed ({status})"));
     }
     eprintln!("{}: {:.1} s, {written} frames, {} of them new pictures", o.output.display(), written as f64 / o.fps as f64, latest.0.lock().unwrap().count);
-    Ok(())
+    gone.map_or(Ok(()), Err)
 }

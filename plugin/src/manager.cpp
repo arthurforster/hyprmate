@@ -418,7 +418,7 @@ void CManager::tick() {
         if (!A->m_ws)
             continue;
         spaces.insert(A->m_ws);
-        if (const auto GEO = A->geometry()) {
+        if (const auto GEO = CAgent::geometry(A->m_ws)) {
             A->followMonitor();
             if (*GEO != A->m_lastGeometry) {
                 A->m_lastGeometry = *GEO;
@@ -438,8 +438,14 @@ void CManager::tick() {
     for (const auto& C : m_connections) {
         if (C->m_watchWs.empty())
             continue;
-        if (const auto WS = findWorkspace(C->m_watchWs))
-            spaces.insert(WS);
+        const auto WS = findWorkspace(C->m_watchWs);
+        if (!WS)
+            continue;
+        spaces.insert(WS);
+        if (const auto GEO = CAgent::geometry(WS); GEO && *GEO != C->m_watchGeometry) {
+            C->m_watchGeometry = *GEO;
+            C->send("* geometry" + *GEO);
+        }
     }
 
     if (m_rescan) {
@@ -491,6 +497,13 @@ void CManager::onHumanInput(bool keyboard, std::optional<uint32_t> key) {
 
 // ---------------------------------------------------------------- menus and drags
 
+// Did the client ask for this because of an agent's input? In doubt it was the one who uses it.
+bool CManager::causedByAgent(wl_client* client, uint32_t serial) const {
+    if (Seat::isAgentSerial(serial))
+        return true;
+    return !Seat::humanPointerIn(client) && !Seat::humanKeyboardIn(client) && (agentOnClient(client, nullptr, true) || agentOnClient(client, nullptr, false));
+}
+
 // xdg_popup.grab normally grabs the one seat of the session: the human's mouse would be locked
 // to a menu an agent opened. Agents keep their own list instead.
 void CManager::wrapPopups() {
@@ -501,7 +514,7 @@ void CManager::wrapPopups() {
         const GrabFn ORIGINAL = P->m_resource->requests.grab;
         m_wrappedPopups.push_back({P, ORIGINAL});
         P->m_resource->requests.grab = [this, ORIGINAL, popup = WP<CXDGPopupResource>(P)](CXdgPopup* r, wl_resource* seat, uint32_t serial) {
-            if (Seat::isAgentSerial(serial)) {
+            if (causedByAgent(r->client(), serial)) {
                 auto* A = agentOnClient(r->client(), nullptr, true);
                 if (!A)
                     A = agentOnClient(r->client(), nullptr, false);
@@ -523,8 +536,8 @@ void CManager::wrapDataDevices(wl_client* client) {
             continue;
         const DragFn ORIGINAL = D->m_resource->requests.startDrag;
         m_wrappedDevices.push_back({D, ORIGINAL});
-        D->m_resource->requests.startDrag = [ORIGINAL](CWlDataDevice* r, wl_resource* source, wl_resource* origin, wl_resource* icon, uint32_t serial) {
-            if (Seat::isAgentSerial(serial)) {
+        D->m_resource->requests.startDrag = [this, ORIGINAL](CWlDataDevice* r, wl_resource* source, wl_resource* origin, wl_resource* icon, uint32_t serial) {
+            if (causedByAgent(r->client(), serial)) {
                 if (const auto S = source ? CWLDataSourceResource::fromResource(source) : nullptr)
                     S->cancelled();
                 return;

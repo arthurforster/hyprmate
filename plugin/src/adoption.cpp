@@ -1,6 +1,7 @@
 // New windows: which agent caused them, and keeping them away from the human's workspace.
 #include "manager.hpp"
 
+#include <csignal>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -53,6 +54,10 @@ static int64_t processAgeMs(pid_t pid) {
     return P ? ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - static_cast<int64_t>(P->start * 1000 / sysconf(_SC_CLK_TCK)) : 0;
 }
 
+// Programs that ask others to open something.
+static const std::set<std::string> LAUNCHERS = {"dex",      "exo-open", "flatpak",     "gio",  "gtk-launch", "gtk4-launch", "handlr",
+                                                "kde-open", "mimeo",    "systemd-run", "snap", "uwsm",       "uwsm-app",    "xdg-open"};
+
 // Which agent caused this window? `full`: class and parent are known already.
 CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
     // The human just used this very program: it is theirs, whoever started it.
@@ -62,6 +67,7 @@ CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
 
     const auto PID = w->backend().pid();
     for (auto* A : agents()) {
+        std::erase_if(A->m_pids, [](pid_t p) { return kill(p, 0) != 0 && errno == ESRCH; }); // the number may be reused
         if (A->m_ws && !HUMAN && descendsFrom(PID, A->m_pids))
             return A;
     }
@@ -96,7 +102,7 @@ CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
         const bool NAMED = !cls.empty() && (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)));
         // "xdg-open" says nothing about the window. Take it only if the human did not do anything
         // since then that could have opened it.
-        const bool ALONE = std::max(m_lastHumanKey, m_lastHumanPointer) < A->m_spawnAt;
+        const bool ALONE = LAUNCHERS.contains(A->m_spawnStem) && std::max(m_lastHumanKey, m_lastHumanPointer) < A->m_spawnAt;
         if (NAMED || (ALONE && AGO < 6000))
             return A;
     }
@@ -130,12 +136,13 @@ void CManager::onWindowOpenLate(PHLWINDOW w) {
             w->presentation().alpha(WINDOW_ALPHA_FULLSCREEN)->setValueAndWarp(1.F);
             w->updateFullscreenInputState();
         }
-        if (A && !w->backend().traits().overrideRedirect)
-            A->m_kbWin = w;
+        if (A)
+            A->setKbWindow(w);
     }
     if (w->m_workspace) {
         emit(w->m_workspace, "window",
-             std::format(" what=open addr=0x{:x} class={} title={}", reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()), encode(w->metadata().title())));
+             std::format(" what=open addr=0x{:x} class={} title={}", reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()),
+                         g_pSessionLockManager->isSessionLocked() ? "" : encode(w->metadata().title())));
         dirty(w->m_workspace);
     }
     rescan();

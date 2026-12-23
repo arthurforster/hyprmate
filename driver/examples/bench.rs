@@ -33,7 +33,7 @@ fn load(path: &str) -> [(Vec<u8>, u32, u32); 2] {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let o = EncodeOptions { max_edge: 1568, quality: 80, fine: false, try_png: true };
+    let o = EncodeOptions { max_edge: 1568, quality: 80, fine: false };
     let mut s = Scaler::new();
     if let [n, path] = &args[..]
         && let Ok(n) = n.parse::<u32>()
@@ -49,8 +49,6 @@ fn main() {
         for (data, w, h) in &load(path) {
             println!("{path} {w}x{h}, {} threads", std::thread::available_parallelism().unwrap());
             let f = FrameRef { data, width: *w, height: *h, opaque: false };
-            let e = time("full picture -> JPEG", || s.encode(&f, Crop::full(&f), &EncodeOptions { try_png: false, ..o }).unwrap());
-            println!("    {} {}x{} {} kB", e.mime, e.width, e.height, e.data.len() / 1024);
             let e = time("full picture -> JPEG or PNG", || s.encode(&f, Crop::full(&f), &o).unwrap());
             println!("    {} {} kB", e.mime, e.data.len() / 1024);
             time("  base64 of it", || {

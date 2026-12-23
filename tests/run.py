@@ -5,9 +5,11 @@ windows, type, and create a virtual keyboard and mouse. See docs/testing.md.
     tests/run.py [name ...]
 """
 
+import base64
 import json
 import os
 import random
+import shlex
 import shutil
 import signal
 import subprocess
@@ -17,8 +19,13 @@ import time
 import traceback
 import unittest
 
+import gi
+
 from client import Agent, AgentError
 from human import Human
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf  # noqa: E402
 
 SLOW = float(os.environ.get("SLOW", "1"))  # raise on emulated hardware
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -137,6 +144,14 @@ class GtkApp:
 
         w, layout = until(settled, "layout", 15)
         return {"x": float(w["x"]) + layout[0], "y": float(w["y"]) + layout[1]}
+
+
+def refusal(agent, command, **args):
+    """The error code, None if it worked."""
+    try:
+        agent.do(command, **args)
+    except AgentError as e:
+        return e.code
 
 
 def refused(agent, code, command, **args):
@@ -298,22 +313,18 @@ def shared_pointer(s):
     equal(len(app.log("release", 2)), 3, "releases of the agent")
 
 
-@test
-def chromium(s):
+def browser(s, command):
     """A browser on an invisible workspace: text, a native drop-down, buttons, scrolling."""
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
     a = s.agent("one", 2)
-    a.do(
-        "spawn",
-        cmd=f"chromium --no-sandbox --test-type --no-first-run --ozone-platform=wayland --user-data-dir={s.dir}/profile --app=file://{HERE}/page.html",
-    )
+    a.do("spawn", cmd=f"{command}file://{HERE}/page.html")
 
     def state():
         title = next((w["title"] for w in a.do("windows") if "state {" in w["title"]), None)
         return title and json.loads(title[title.index("{") : title.rindex("}") + 1])
 
-    until(state, "page loaded", 30)
-    a.do("settle", quiet=500, min=500, timeout=20000)  # Chromium ignores input before the first picture
+    until(state, "page loaded", 40)
+    a.do("settle", quiet=500, min=500, timeout=20000)  # browsers ignore input before the first picture
     w = a.do("windows")[0]
 
     def at(x, y):
@@ -335,6 +346,71 @@ def chromium(s):
     assert state()["trusted"], "untrusted events"
     s.expect("human", "human types\n")
     equal(query("activewindow")["class"], "human", "focus")
+
+
+@test
+def chromium(s):
+    options = "--no-sandbox --test-type --no-first-run --ozone-platform=wayland"
+    browser(s, f"chromium {options} --user-data-dir={s.dir}/profile --app=")
+
+
+@test
+def firefox(s):
+    os.mkdir(f"{s.dir}/profile")
+    with open(f"{s.dir}/profile/user.js", "w") as f:
+        f.write('user_pref("browser.aboutwelcome.enabled", false);\nuser_pref("datareporting.policy.dataSubmissionEnabled", false);\n')
+    browser(s, f"firefox --no-remote --profile {s.dir}/profile --kiosk ")
+
+
+@test
+def qt(s):
+    """A Qt editor: text, a shortcut, the menu of the right mouse button."""
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    a = s.agent("one", 2)
+    with open(f"{s.dir}/note.txt", "w") as f:
+        f.write("first line\n")
+    a.do("spawn", cmd=f"env QT_QPA_PLATFORM=wayland featherpad --standalone {s.dir}/note.txt")
+    w = window(a, "featherpad", 30)
+    a.do("settle", quiet=500, min=500, timeout=20000)
+    center = {"x": float(w["x"]) + float(w["w"]) / 2, "y": float(w["y"]) + float(w["h"]) / 2}
+    a.do("click", **center)
+    a.do("key", keys="ctrl+End")
+    a.do("type", text="Grüße 你好\n")
+    a.do("click", button="right", **center)
+    time.sleep(SLOW)
+    s.human.type("human\n")
+    a.do("key", keys="Escape ctrl+s")
+    s.expect("note.txt", "first line\nGrüße 你好\n")
+    s.expect("human", "human\n")
+
+
+@test
+def locked(s):
+    """While the screen is locked agents can neither act nor read titles."""
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
+    w = window(a, "robot")
+    a.do("subscribe", events="window")
+    a.do("spawn", cmd=f"sh -c 'while ! pidof hyprlock; do sleep 0.1; done; sleep {3 * SLOW}; exec foot -a late -T secret sleep 1000'")
+    s.run("hyprlock", "--no-fade-in", "--immediate-render", "-c", f"{HERE}/hyprlock.conf")
+    lock = s.procs[-1]
+    try:
+        until(lambda: refusal(a, "windows") == "locked", "locked", 15)
+        refused(a, "locked", "click", x=100, y=100)
+        refused(a, "locked", "type", text="no")
+        refused(a, "locked", "key", keys="Return")
+        refused(a, "locked", "focus", win=w["addr"])
+        refused(a, "locked", "spawn", cmd="foot")
+        until(lambda: any(c["class"] == "late" for c in query("clients")), "window behind the lock")
+        a.do("info")
+        assert "secret" not in str(a.events), a.events
+    finally:
+        # unlocks, but not before it has drawn the lock screen
+        until(lambda: lock.send_signal(signal.SIGUSR1) or lock.poll() is not None, "hyprlock ends", 20)
+    until(lambda: refusal(a, "windows") is None, "unlocked")
+    a.do("focus", win=w["addr"])
+    a.do("type", text="yes\n")
+    s.expect("agent", "yes\n")
 
 
 @test
@@ -551,6 +627,89 @@ def last_words(s):
 
 
 @test
+def two_scripts(s):
+    """Together two agents need more special characters than there are spare keys."""
+    texts = {
+        "a": "Съешь же ещё этих мягких французских булок, да выпей чаю. " * 4,
+        "b": "Ξεσκεπάζω την ψυχοφθόρα βδελυγμία. 你好世界。" * 4,
+    }
+    agents = [s.agent("one", 2), s.agent("two", 3)]
+    for agent, name in zip(agents, texts, strict=True):
+        agent.do("spawn", cmd=f"foot -a robot{name} {s.cat(name)}")
+        window(agent, f"robot{name}")
+    ids = [agent.send("type", text=text + "\n") for agent, text in zip(agents, texts.values(), strict=True)]
+    assert all(agent.wait(i)[0] for agent, i in zip(agents, ids, strict=True))
+    for name, text in texts.items():
+        s.expect(name, text + "\n")
+
+
+@test
+def text_stays(s):
+    """When the window closes, the rest of a text must not go to the next one."""
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"foot -a other {s.cat('other')}")
+    other = window(a, "other")
+    a.do("spawn", cmd="foot -a victim sleep 1000")
+    victim = window(a, "victim")
+    a.do("focus", win=victim["addr"])
+    typing = a.send("type", text="rm -rf something\n" * 20000)
+    subprocess.run(["kill", "-9", victim["pid"]], check=True)
+    ok, reply, _ = a.wait(typing)
+    assert not ok and reply["code"] == "nowindow", reply
+    refused(a, "nowindow", "type", text="x\n")
+    refused(a, "nowindow", "key", keys="Return")
+    a.do("focus", win=other["addr"])
+    a.do("type", text="on purpose\r\nsecond line\n")
+    s.expect("other", "on purpose\nsecond line\n")
+
+
+@test
+def capital_letters(s):
+    """Ctrl+C means the key C, not Ctrl+Shift+C."""
+    a = s.agent("one", 2)
+    script = f"trap 'echo interrupted >> {s.dir}/log' INT; echo ready >> {s.dir}/log; while true; do sleep 0.2; done"
+    a.do("spawn", cmd=f"foot -a robot sh -c {shlex.quote(script)}")
+    window(a, "robot")
+    until(lambda: s.file("log"), "shell")
+    a.do("key", keys="Ctrl+C")
+    s.expect("log", "ready\ninterrupted\n")
+
+
+@test
+def late_menu(s):
+    """A menu that opens long after the click, while another agent types a lot, still belongs to the agent."""
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    app, a, b = GtkApp(s), s.agent("one", 2), s.agent("two", 3)
+    a.do("spawn", cmd=f"foot -a writer {s.cat('writer')}")
+    b.do("spawn", cmd=app.command("test.robot"))
+    window(a, "writer")
+    p = app.point(b, window(b, "test.robot", 15), "menu")
+    pid = next(c["pid"] for c in query("clients") if c["class"] == "test.robot")
+    os.kill(pid, signal.SIGSTOP)
+    b.do("click", **p)
+    a.do("type", text="x" * 700)
+    os.kill(pid, signal.SIGCONT)
+    until(lambda: app.log("menu opened"), "menu opened", 15)
+    s.human.type("human\n")
+    s.expect("human", "human\n")
+
+
+@test
+def watching(s):
+    """A connection that only watches learns when the workspace is shown and hidden."""
+    s.agent("one", 2)
+    w = Agent(hello=False)
+    s.agents.append(w)
+    w.do("watch", ws=2)
+    for workspace, visible in ((2, "1"), (1, "0")):
+        ctl("eval", f"hl.dispatch(hl.dsp.focus({{ workspace = {workspace} }}))")
+        until(
+            lambda v=visible: w.do("status") and [e["visible"] for kind, e in w.events if kind == "geometry"][-1:] == [v],
+            f"visible={visible}",
+        )
+
+
+@test
 def errors(s):
     a = Agent("one")
     s.agents.append(a)
@@ -564,8 +723,12 @@ def errors(s):
         ("nowindow", "type", {"text": "x"}),
         ("nowindow", "focus", {"win": "0x1"}),
         ("proto", "fly", {}),
+        ("proto", "click", {f"k{i}": 1 for i in range(50)}),
     ):
         refused(a, code, command, **args)
+    b = Agent("evil\x1b[31m\nagent")
+    s.agents.append(b)
+    assert "\x1b" not in ctl("offhand", "status") and "evil" in ctl("offhand", "status"), "control characters in a name"
 
 
 @test
@@ -763,6 +926,138 @@ def second_copy(s):
     time.sleep(1 * SLOW)
     equal(ctl("plugin", "list").count("Plugin offhand"), 1, "plugins")
     s.agent("one", 2)
+
+
+class Mcp:
+    """`offhand mcp` with a client that does what Claude Code does."""
+
+    def __init__(self, program):
+        self.proc = subprocess.Popen([program, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.last = 0
+        info = self.request("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "robot", "version": "1"})
+        equal(info["serverInfo"]["name"], "offhand", "server")
+        self.send(method="notifications/initialized")
+
+    def send(self, **message):
+        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0"} | message) + "\n")
+        self.proc.stdin.flush()
+
+    def request(self, method, **params):
+        self.last += 1
+        self.send(id=self.last, method=method, params=params)
+        while (reply := json.loads(self.proc.stdout.readline())).get("id") != self.last:
+            pass
+        return reply["result"]
+
+    def tool(self, name, **arguments):
+        """Text and picture of a tool's answer."""
+        result = self.request("tools/call", name=name, arguments=arguments)
+        texts = " ".join(c["text"] for c in result["content"] if c["type"] == "text")
+        assert not result.get("isError"), f"{name}: {texts}"
+        pictures = [Picture(base64.b64decode(c["data"])) for c in result["content"] if c["type"] == "image"]
+        return texts, pictures[0] if pictures else None
+
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.wait(10 * SLOW)
+
+
+class Picture:
+    def __init__(self, data):
+        loader = GdkPixbuf.PixbufLoader()
+        loader.write(data)
+        loader.close()
+        self.pixels = loader.get_pixbuf()
+        self.size = self.pixels.get_width(), self.pixels.get_height()
+
+    def share(self, color):
+        """How much of the picture has roughly this colour, 0 to 1."""
+        data, bytes_per_pixel, stride = self.pixels.get_pixels(), self.pixels.get_n_channels(), self.pixels.get_rowstride()
+        w, h = self.size
+        spots = [data[y * stride + x * bytes_per_pixel :][:3] for y in range(0, h, 7) for x in range(0, w, 7)]
+        return sum(all(abs(a - b) < 12 for a, b in zip(spot, color, strict=True)) for spot in spots) / len(spots)
+
+
+def offhand():
+    program = os.environ.get("OFFHAND", "offhand")
+    if not shutil.which(program):
+        raise unittest.SkipTest("offhand is not in the PATH and OFFHAND is not set")
+    return program
+
+
+def colored(s, name, color):
+    """A terminal with a background of its own that writes what is typed to a file."""
+    osc = "\\033]11;#{:02x}{:02x}{:02x}\\007".format(*color)
+    return f"""foot -a {name} sh -c 'printf "{osc}"; stty -echo; exec cat > {s.dir}/{name}'"""
+
+
+@test
+def program(s):
+    """The real chain: MCP client, driver, plugin, windows, picture. The human types meanwhile."""
+    red, blue = (192, 32, 64), (32, 64, 192)
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    one, two = Mcp(offhand()), Mcp(offhand())
+    try:
+        one.tool("attach", workspace="2")
+        two.tool("attach", workspace="empty")
+        for client, name, color in ((one, "red", red), (two, "blue", blue)):
+            client.tool("launch", command=colored(s, name, color), wait_ms=60000)
+            _, picture = client.tool("look", wait_ms=1000)
+            until(lambda c=client, k=color: c.tool("look")[1].share(k) > 0.8, f"the {name} window in the picture")
+        s.human.type("human ")
+        w, h = picture.size
+        for client, name in ((one, "red"), (two, "blue")):
+            typing = [
+                {"action": "click", "x": w / 2, "y": h / 2},
+                {"action": "type", "text": f"I am {name}: äöü 你好 {{}}"},
+                {"action": "key", "keys": "Return"},
+            ]
+            text, _ = client.tool("act", actions=typing)
+            assert "fail" not in text.lower(), text
+        s.human.type("still here\n")
+        s.expect("red", "I am red: äöü 你好 {}\n")
+        s.expect("blue", "I am blue: äöü 你好 {}\n")
+        s.expect("human", "human still here\n")
+        assert "red" in one.tool("windows")[0] and "blue" not in one.tool("windows")[0]
+        one.tool("annotate", x=10, y=10, w=100, h=50, text="look here")
+        status = one.tool("status")[0]
+        assert status.count("workspace") == 2, status
+        one.tool("detach")
+    finally:
+        one.close()
+        two.close()
+    equal(query("activeworkspace")["id"], 1, "workspace of the human")
+    until(lambda: "agent" not in ctl("offhand", "status"), "agents gone")
+
+
+@test
+def viewer(s):
+    """`offhand shot`, `view` and `record` of a hidden workspace."""
+    green, run = (32, 160, 64), offhand()
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=colored(s, "green", green))
+    window(a, "green")
+
+    def shot(workspace="2"):
+        return Picture(subprocess.run([run, "shot", workspace, "-o", "-"], capture_output=True, check=True).stdout)
+
+    until(lambda: shot().share(green) > 0.8, "the window in the picture")
+    s.run(run, "view", "2")
+    until(lambda: len(query("clients")) == 2, "the viewer's window", 10)
+    until(lambda: shot("1").share(green) > 0.4, "the workspace in the viewer", 10)
+    if shutil.which("ffmpeg"):
+        video = f"{s.dir}/video.mp4"
+        recording = subprocess.Popen([run, "record", "2", "-o", video, "--seconds", "4", "--fps", "5"], stderr=subprocess.DEVNULL)
+        while recording.poll() is None:
+            a.do("type", text="x")
+            time.sleep(0.2)
+        equal(recording.returncode, 0, "record")
+        frame = subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-i", video, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"],
+            capture_output=True,
+            check=True,
+        )
+        assert Picture(frame.stdout).share(green) > 0.8, "colours of the video"
 
 
 def main():

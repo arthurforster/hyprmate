@@ -4,7 +4,10 @@ Offhand gives AI agents their own mouse, their own keyboard and a live picture i
 [Hyprland](https://hypr.land) session, each on its own workspace. Your mouse, keyboard and focus stay
 yours: you keep working while an agent clicks and types somewhere else.
 
-[Deutsche Fassung](README.de.md)
+**English** · [Deutsch](docs/i18n/README.de.md) · [Español](docs/i18n/README.es.md) ·
+[Français](docs/i18n/README.fr.md) · [Português](docs/i18n/README.pt-BR.md) ·
+[Русский](docs/i18n/README.ru.md) · [简体中文](docs/i18n/README.zh-CN.md) ·
+[日本語](docs/i18n/README.ja.md)
 
 Status: early version for Hyprland 0.57.2. So far tested in a virtual machine with software
 rendering, not on real graphics cards. Reports are welcome.
@@ -167,6 +170,9 @@ hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
 hl.permission("/usr/bin/offhand", "screencopy", "allow")
 ```
 
+With the second rule every program of your user can take pictures of the screen by starting `offhand`,
+without Hyprland asking you.
+
 `offhand mcp` takes `--max-edge N` (longest side of the pictures, default 1568, 0 = full size),
 `--quality N` (JPEG, default 80) and `--everything` (pictures with wallpaper, bars and notifications).
 Smaller pictures cost fewer tokens. `offhand --help` lists all commands.
@@ -202,7 +208,8 @@ happens, nothing is captured. The [protocol](docs/protocol.md) between the two p
 - **The monitor must be on.** If it is switched off (DPMS), there are no pictures.
 - **A locked session** cannot be used by agents.
 - **Speed:** most of the time goes into the thinking of the AI model, not into Offhand. The model gets
-  single pictures; the live video is for people.
+  single pictures; the live video is for people. What Offhand itself costs is measured for the
+  [plugin](docs/performance-plugin.md) and the [program](docs/performance-driver.md).
 
 ## Security
 
@@ -220,7 +227,7 @@ Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## More
 
-[Protocol](docs/protocol.md) · [Testing](docs/testing.md) · [Contributing](CONTRIBUTING.md) ·
-[Changelog](CHANGELOG.md)
+[Protocol](docs/protocol.md) · [Testing](docs/testing.md) · [Quality](docs/quality.md) ·
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 License: [MIT](LICENSE).

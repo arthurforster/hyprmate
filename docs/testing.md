@@ -32,15 +32,17 @@ Suitable are:
 Inside that session, as its user:
 
 ```sh
-sudo pacman -S --needed python python-gobject gtk4 foot chromium xterm xorg-xwayland
+sudo pacman -S --needed python python-gobject gdk-pixbuf2 gtk4 foot chromium firefox featherpad qt6-wayland hyprlock xterm xorg-xwayland ffmpeg
 sudo modprobe uinput
 sudo setfacl -m "u:$USER:rw" /dev/uinput          # until the next restart
 
 make -C plugin
+cargo build --release --locked --manifest-path driver/Cargo.toml
 hyprctl plugin load "$PWD/plugin/build/offhand.so"
 hyprctl offhand status                            # answers: offhand <version> (running)
 
 export OFFHAND_PLUGIN="$PWD/plugin/build/offhand.so"   # for the test that unloads and loads it
+export OFFHAND="$PWD/driver/target/release/offhand"     # for the tests of the whole chain, else they are skipped
 python tests/run.py                               # all tests
 python tests/run.py toolkit chromium              # only these
 ```

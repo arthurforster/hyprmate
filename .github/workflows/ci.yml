@@ -65,10 +65,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Install packages
-        run: pacman -Syu --noconfirm --needed git ruff shellcheck actionlint
+        run: pacman -Syu --noconfirm --needed git python ruff shellcheck actionlint
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: ruff check
+      - run: ruff format --check
+      - run: python tests/translations.py
       - run: actionlint
       - run: shellcheck --shell=bash --exclude=SC2034,SC2154,SC2164 packaging/PKGBUILD

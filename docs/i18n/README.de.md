@@ -4,7 +4,11 @@ Offhand gibt KI-Agenten eine eigene Maus, eine eigene Tastatur und ein Live-Bild
 [Hyprland](https://hypr.land)-Sitzung, jedem auf einem eigenen Workspace. Deine Maus, deine Tastatur und
 dein Fokus bleiben bei dir: Du arbeitest weiter, während ein Agent woanders klickt und tippt.
 
-[English version](README.md)
+[English](../../README.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) ·
+[Português](README.pt-BR.md) · [Русский](README.ru.md) · [简体中文](README.zh-CN.md) ·
+[日本語](README.ja.md)
+
+*Übersetzung. Maßgeblich ist die englische Fassung.*
 
 Stand: frühe Version für Hyprland 0.57.2. Bisher in einer virtuellen Maschine mit Software-Grafik
 getestet, noch nicht auf echten Grafikkarten. Rückmeldungen sind willkommen.
@@ -170,6 +174,9 @@ hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
 hl.permission("/usr/bin/offhand", "screencopy", "allow")
 ```
 
+Mit der zweiten Regel kann jedes Programm deines Benutzers Bilder vom Bildschirm machen, indem es
+`offhand` startet, ohne dass Hyprland dich fragt.
+
 `offhand mcp` kennt `--max-edge N` (längste Seite der Bilder, Vorgabe 1568, 0 = volle Größe),
 `--quality N` (JPEG, Vorgabe 80) und `--everything` (Bilder mit Hintergrund, Leisten und
 Benachrichtigungen). Kleinere Bilder kosten weniger Tokens. `offhand --help` zeigt alle Befehle.
@@ -191,7 +198,7 @@ flowchart LR
 Das Plugin schickt Maus- und Tastaturereignisse direkt an die Fenster auf dem Workspace des Agenten, ohne
 Zeiger und Fokus der Sitzung zu bewegen. Es meldet auch, wann die Fenster fertig gezeichnet haben. So macht
 das Programm das nächste Bild im richtigen Moment, statt eine feste Zeit zu warten. Passiert nichts, wird
-auch nichts aufgenommen. Das [Protokoll](docs/protocol.md) zwischen beiden Teilen ist dokumentiert
+auch nichts aufgenommen. Das [Protokoll](../protocol.md) zwischen beiden Teilen ist dokumentiert
 (englisch).
 
 ## Grenzen
@@ -206,7 +213,8 @@ auch nichts aufgenommen. Das [Protokoll](docs/protocol.md) zwischen beiden Teile
 - **Der Bildschirm muss an sein.** Ist er abgeschaltet (DPMS), gibt es keine Bilder.
 - **Eine gesperrte Sitzung** können Agenten nicht benutzen.
 - **Tempo:** Die meiste Zeit braucht das KI-Modell zum Nachdenken, nicht Offhand. Das Modell bekommt
-  einzelne Bilder, das Live-Video ist für Menschen.
+  einzelne Bilder, das Live-Video ist für Menschen. Was Offhand selbst kostet, ist für das
+  [Plugin](../performance-plugin.md) und das [Programm](../performance-driver.md) gemessen (englisch).
 
 ## Sicherheit
 
@@ -222,11 +230,11 @@ auch nichts aufgenommen. Das [Protokoll](docs/protocol.md) zwischen beiden Teile
 - **Der Steuer-Socket** ist nur für deinen Benutzer offen (Modus 0600). Jedes Programm deines Benutzers kann
   ihn verwenden.
 
-Sicherheitsprobleme bitte so melden, wie es in [SECURITY.md](SECURITY.md) steht.
+Sicherheitsprobleme bitte so melden, wie es in [SECURITY.md](../../SECURITY.md) steht.
 
 ## Mehr
 
-Auf Englisch: [Protokoll](docs/protocol.md) · [Testen](docs/testing.md) · [Mitmachen](CONTRIBUTING.md) ·
-[Änderungen](CHANGELOG.md)
+Auf Englisch: [Protokoll](../protocol.md) · [Testen](../testing.md) · [Qualität](../quality.md) ·
+[Mitmachen](../../CONTRIBUTING.md) · [Änderungen](../../CHANGELOG.md)
 
-Lizenz: [MIT](LICENSE).
+Lizenz: [MIT](../../LICENSE).

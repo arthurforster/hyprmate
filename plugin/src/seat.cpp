@@ -3,24 +3,39 @@
 
 using namespace Offhand;
 
-constexpr double            NOTCH = 15.0; // what libinput reports for one wheel click
+constexpr double NOTCH = 15.0; // what libinput reports for one wheel click
 
-static std::deque<uint32_t> agentSerials;
-
-static uint32_t             timeStamp() {
+static uint32_t  timeStamp() {
     return Seat::timeOverride ? Seat::timeOverride : nowMs();
 }
 
-static uint32_t agentSerial(SP<CWLSeatResource> seat, bool enter = false) {
-    const auto S = g_pSeatManager->nextSerial(seat, enter);
-    agentSerials.push_back(S);
-    if (agentSerials.size() > 512)
-        agentSerials.pop_front();
-    return S;
-}
+// The last serials sent for agents, in the order they were made.
+class CSerials {
+  public:
+    explicit CSerials(size_t max) : m_max(max) {}
 
-bool Seat::isAgentSerial(uint32_t serial) {
-    return std::ranges::find(agentSerials, serial) != agentSerials.end();
+    // Hyprland does not learn about it: a serial it knows would allow the application to take the
+    // human's focus with xdg-activation, and would push out one of the human's.
+    uint32_t next() {
+        m_list.push_back(wl_display_next_serial(g_pCompositor->m_wlDisplay));
+        if (m_list.size() > m_max)
+            m_list.pop_front();
+        return m_list.back();
+    }
+    bool contains(uint32_t serial) const {
+        return std::ranges::binary_search(m_list, serial, [](uint32_t a, uint32_t b) { return static_cast<int32_t>(a - b) < 0; });
+    }
+
+  private:
+    size_t               m_max;
+    std::deque<uint32_t> m_list;
+};
+
+// Apart, so that a long text does not push out the click that opens a menu.
+static CSerials buttonSerials(1024), otherSerials(65536);
+
+bool            Seat::isAgentSerial(uint32_t serial) {
+    return buttonSerials.contains(serial) || otherSerials.contains(serial);
 }
 
 template <typename F>
@@ -47,8 +62,7 @@ void Seat::ptrEnter(SP<CWLSurfaceResource> surf, const Vector2D& local, bool hum
     if (!alive(surf))
         return;
     pointers(surf->client(), [&](const auto& p) {
-        const auto SEAT = p->m_owner.lock();
-        p->m_resource->sendEnter(human ? g_pSeatManager->nextSerial(SEAT, true) : agentSerial(SEAT, true), surf->getResource().get(), wl_fixed_from_double(local.x),
+        p->m_resource->sendEnter(human ? g_pSeatManager->nextSerial(p->m_owner.lock(), true) : otherSerials.next(), surf->getResource().get(), wl_fixed_from_double(local.x),
                                  wl_fixed_from_double(local.y));
     });
 }
@@ -56,7 +70,7 @@ void Seat::ptrEnter(SP<CWLSurfaceResource> surf, const Vector2D& local, bool hum
 void Seat::ptrLeave(SP<CWLSurfaceResource> surf) {
     if (!alive(surf))
         return;
-    pointers(surf->client(), [&](const auto& p) { p->m_resource->sendLeave(g_pSeatManager->nextSerial(p->m_owner.lock()), surf->getResource().get()); });
+    pointers(surf->client(), [&](const auto& p) { p->m_resource->sendLeave(otherSerials.next(), surf->getResource().get()); });
 }
 
 void Seat::ptrMotion(wl_client* client, const Vector2D& local) {
@@ -65,7 +79,7 @@ void Seat::ptrMotion(wl_client* client, const Vector2D& local) {
 
 void Seat::ptrButton(wl_client* client, uint32_t button, bool pressed) {
     pointers(client, [&](const auto& p) {
-        p->m_resource->sendButton(agentSerial(p->m_owner.lock()), timeStamp(), button, pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
+        p->m_resource->sendButton(buttonSerials.next(), timeStamp(), button, pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
     });
 }
 
@@ -91,7 +105,7 @@ void Seat::ptrFrame(wl_client* client) {
     });
 }
 
-void Seat::kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& keys) {
+void Seat::kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& keys, bool human) {
     if (!alive(surf))
         return;
     wl_array arr;
@@ -100,24 +114,24 @@ void Seat::kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& key
         if (void* p = wl_array_add(&arr, keys.size() * sizeof(uint32_t)))
             memcpy(p, keys.data(), keys.size() * sizeof(uint32_t));
     }
-    keyboards(surf->client(), [&](const auto& k) { k->m_resource->sendEnter(g_pSeatManager->nextSerial(k->m_owner.lock()), surf->getResource().get(), &arr); });
+    keyboards(surf->client(),
+              [&](const auto& k) { k->m_resource->sendEnter(human ? g_pSeatManager->nextSerial(k->m_owner.lock()) : otherSerials.next(), surf->getResource().get(), &arr); });
     wl_array_release(&arr);
 }
 
 void Seat::kbLeave(SP<CWLSurfaceResource> surf) {
     if (!alive(surf))
         return;
-    keyboards(surf->client(), [&](const auto& k) { k->m_resource->sendLeave(g_pSeatManager->nextSerial(k->m_owner.lock()), surf->getResource().get()); });
+    keyboards(surf->client(), [&](const auto& k) { k->m_resource->sendLeave(otherSerials.next(), surf->getResource().get()); });
 }
 
 void Seat::kbKey(wl_client* client, uint32_t code, bool pressed) {
-    keyboards(client, [&](const auto& k) {
-        k->m_resource->sendKey(agentSerial(k->m_owner.lock()), timeStamp(), code, pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
-    });
+    keyboards(client,
+              [&](const auto& k) { k->m_resource->sendKey(otherSerials.next(), timeStamp(), code, pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED); });
 }
 
 void Seat::kbMods(wl_client* client, uint32_t depressed) {
-    keyboards(client, [&](const auto& k) { k->m_resource->sendModifiers(g_pSeatManager->nextSerial(k->m_owner.lock()), depressed, 0, 0, 0); });
+    keyboards(client, [&](const auto& k) { k->m_resource->sendModifiers(otherSerials.next(), depressed, 0, 0, 0); });
 }
 
 void Seat::kbAgentKeymap(wl_client* client) {

@@ -3,8 +3,8 @@
 use crate::capture::{self, FrameSource, Mode, Target};
 use crate::instance::Instance;
 use crate::picture::{self, Crop, EncodeOptions, Encoded, Rect, Scaler};
-use crate::plugin::{self, CLOSED, Client, Reply};
-use crate::proto::{Fields, coord};
+use crate::plugin::{self, Client, Reply, Ticket};
+use crate::proto::{Fields, coord, tidy};
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -15,6 +15,7 @@ pub const FRAME_TIMEOUT: Duration = Duration::from_secs(6);
 const UNSEEN_CHANGES: u32 = 100;
 /// How many pictures an agent can still refer to.
 const REMEMBERED_VIEWS: usize = 24;
+pub const STOPPED: &str = "stopped: the user stopped all agents. Do not try again; ask in the chat.";
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -42,9 +43,19 @@ pub struct Signal {
     pub opened: u64,
     /// The human is using this workspace right now.
     pub user: bool,
-    pub stopped: bool,
+    /// None until the plugin said so on this connection.
+    stopped: Option<bool>,
     pub cancelled: bool,
+    /// New state of the claimed workspace, taken over by [`Agent::attached`].
     geometry: Option<Fields>,
+    /// Number of the current connection. What older ones still report does not count.
+    connection: u32,
+}
+
+impl Signal {
+    pub fn stopped(&self) -> bool {
+        self.stopped == Some(true)
+    }
 }
 
 /// The parts of an agent that other threads may touch while a call runs.
@@ -80,8 +91,16 @@ impl Shared {
         }
     }
 
-    fn on_event(&self, event: &str, fields: &Fields) {
+    /// Sends a command unless the call was cancelled. Under the lock, so that [`Shared::cancel`]
+    /// either comes first or reaches the plugin after the command.
+    fn send(&self, client: &Client, command: &str, args: &[(&str, String)]) -> Result<Ticket, plugin::Error> {
+        let signal = self.signal.lock().unwrap();
+        if signal.cancelled { Err(plugin::Error::NotSent("cancelled".into())) } else { client.send(command, args) }
+    }
+
+    fn on_event(&self, connection: u32, event: &str, fields: &Fields) {
         self.update(|s| match event {
+            _ if s.connection != connection => {}
             "dirty" => {
                 s.dirty += 1;
                 s.unseen += 1;
@@ -98,13 +117,12 @@ impl Shared {
                 s.opened += (fields.str("what") == "open") as u64;
             }
             "user" => s.user = fields.flag("active"),
-            "stopped" => s.stopped = true,
-            "resumed" => s.stopped = false,
+            "stopped" => s.stopped = Some(true),
+            "resumed" => s.stopped = Some(false),
             "geometry" => {
                 s.dirty += 1;
                 s.geometry = Some(fields.clone());
             }
-            CLOSED => (s.user, s.stopped) = (false, false),
             _ => {}
         });
     }
@@ -129,7 +147,7 @@ impl Claim {
         Ok(Claim {
             label: f.get("label").map_or_else(|| ws.clone(), str::to_string),
             ws,
-            monitor: f.str("monitor").to_string(),
+            monitor: tidy(f.str("monitor"), 40),
             w: num("w")?,
             h: num("h")?,
             scale: f.num("scale").unwrap_or(1.0),
@@ -196,12 +214,16 @@ pub struct Shot {
     /// None if nothing at all is drawn.
     pub picture: Option<Encoded>,
     pub view: View,
+    /// Shows only a part.
+    pub close_up: bool,
     /// False if nothing had changed and the last frame was used again.
     pub fresh: bool,
 }
 
 pub struct Agent {
     pub name: String,
+    /// What the plugin made of it: a name that is taken gets a number.
+    pub shown_name: String,
     pub color: Option<String>,
     pub shared: Arc<Shared>,
     config: Config,
@@ -222,6 +244,7 @@ impl Agent {
     pub fn new(name: &str, config: Config) -> Self {
         Agent {
             name: name.to_string(),
+            shown_name: name.to_string(),
             color: None,
             shared: Arc::default(),
             config,
@@ -237,10 +260,6 @@ impl Agent {
         }
     }
 
-    pub fn claim(&self) -> Option<&Claim> {
-        self.claim.as_ref()
-    }
-
     /// The open connection; reconnects and takes the workspace back after a plugin reload.
     pub fn client(&mut self) -> Result<Arc<Client>, String> {
         let current = self.shared.client.lock().unwrap().clone();
@@ -249,13 +268,19 @@ impl Agent {
         }
         let instance = Instance::find()?;
         let shared = self.shared.clone();
-        let client = Client::connect(&instance.plugin_socket(), Box::new(move |e, f| shared.on_event(e, f))).map_err(|e| e.to_string())?;
-        let taken: Vec<String> = client.call("status", &[], QUICK).map_err(|e| e.to_string())?.rows.iter().map(|r| r.str("name").to_string()).collect();
-        let free = |n: &String| !taken.contains(n);
-        let name = std::iter::once(self.name.clone()).chain((2..).map(|i| format!("{}-{i}", self.name))).find(free).expect("endless");
-        let mut args = vec![("name", name), ("proto", "1".to_string())];
+        let mut connection = 0;
+        shared.update(|s| {
+            s.connection += 1;
+            connection = s.connection;
+            (s.user, s.stopped, s.geometry) = (false, None, None);
+        });
+        let client = Client::connect(&instance.plugin_socket(), Box::new(move |e, f| shared.on_event(connection, e, f))).map_err(|e| e.to_string())?;
+        let mut args = vec![("name", self.name.clone()), ("proto", "1".to_string())];
         args.extend(self.color.clone().map(|c| ("color", c)));
-        client.call("hello", &args, QUICK).map_err(|e| e.to_string())?;
+        let hello = client.call("hello", &args, QUICK).map_err(|e| e.to_string())?.fields;
+        self.shown_name = tidy(hello.get("name").unwrap_or(&self.name), 60);
+        // An event that came since then knows better.
+        self.shared.update(|s| _ = s.stopped.get_or_insert(hello.flag("stopped")));
         let client = Arc::new(client);
         *self.shared.client.lock().unwrap() = Some(client.clone());
         if let Some(old) = self.claim.take() {
@@ -275,18 +300,28 @@ impl Agent {
         };
         let reply = reply.ok_or("no free workspace")?.map_err(|e| explain(&e))?;
         let claim = Claim::parse(&reply.fields)?;
-        subscribe(client).map_err(|e| explain(&e))?;
-        self.shared.update(|s| (s.deaf, s.unseen) = (false, 0));
-        if self.claim.as_ref() != Some(&claim) {
+        let moved = self.claim.as_ref().is_none_or(|old| old.ws != claim.ws);
+        self.shared.update(|s| {
+            (s.deaf, s.unseen) = (false, 0);
+            // Reports about the workspace we just left.
+            s.user &= !moved;
+            s.geometry.take_if(|g| g.str("ws") != claim.ws);
+        });
+        self.frame_at = None;
+        self.set_claim(claim);
+        subscribe(client).map_err(|e| explain(&e))
+    }
+
+    fn set_claim(&mut self, claim: Claim) {
+        if self.claim.as_ref().is_none_or(|old| old.target() != claim.target()) {
             self.source = None;
         }
-        self.frame_at = None;
         self.claim = Some(claim);
-        Ok(())
     }
 
     pub fn attach(&mut self, ws: &str) -> Result<(), String> {
         let client = self.client()?;
+        self.allowed()?;
         self.take_workspace(&client, ws)?;
         self.views.clear();
         self.windows.clear();
@@ -304,13 +339,30 @@ impl Agent {
         self.views.clear();
     }
 
-    pub fn attached(&self) -> Result<&Claim, String> {
+    /// The workspace as it is now.
+    pub fn attached(&mut self) -> Result<&Claim, String> {
+        let news = self.shared.signal.lock().unwrap().geometry.take();
+        if let Some(claim) = news.filter(|_| self.claim.is_some()).and_then(|g| Claim::parse(&g).ok()) {
+            self.set_claim(claim);
+        }
         self.claim.as_ref().ok_or_else(|| format!("agent '{}' has no workspace yet: call attach first", self.name))
+    }
+
+    /// Whether the user lets agents work.
+    pub fn allowed(&self) -> Result<(), String> {
+        if self.shared.now().stopped() { Err(STOPPED.into()) } else { Ok(()) }
+    }
+
+    /// There is a workspace and a connection, and the user lets us work.
+    pub fn ready(&mut self) -> Result<(), String> {
+        self.attached()?;
+        self.client()?;
+        self.allowed()
     }
 
     pub fn call(&mut self, command: &str, args: &[(&str, String)], timeout: Duration) -> Result<Reply, plugin::Error> {
         let client = self.client().map_err(plugin::Error::NotSent)?;
-        let result = client.call(command, args, timeout);
+        let result = self.shared.send(&client, command, args)?.wait(timeout);
         if let Err(plugin::Error::Timeout(_)) = result {
             let _ = client.send("cancel", &[]);
         }
@@ -318,13 +370,13 @@ impl Agent {
     }
 
     /// Brings the known window list up to date.
-    pub fn refresh_windows(&mut self) -> Result<&[Window], String> {
+    pub fn refresh_windows(&mut self) -> Result<(), plugin::Error> {
         let mut reply = self.call("windows", &[], QUICK);
         if matches!(reply, Err(plugin::Error::Closed)) {
             // Only a question: ask again on a new connection.
             reply = self.call("windows", &[], QUICK);
         }
-        let rows = reply.map_err(|e| explain(&e))?.rows;
+        let rows = reply?.rows;
         let mut list = Vec::with_capacity(rows.len());
         for r in &rows {
             let addr = r.str("addr").to_string();
@@ -348,7 +400,7 @@ impl Agent {
             });
         }
         self.windows = list;
-        Ok(&self.windows)
+        Ok(())
     }
 
     pub fn windows(&self) -> &[Window] {
@@ -357,12 +409,15 @@ impl Agent {
 
     /// Finds a window by our id, its address, or a part of class or title that fits only one.
     pub fn find_window(&mut self, wanted: &str) -> Result<Window, String> {
-        let list = self.refresh_windows()?;
-        if let Some(w) = list.iter().find(|w| w.id == wanted || w.addr == wanted) {
+        self.refresh_windows().map_err(|e| explain(&e))?;
+        let needle = wanted.to_lowercase();
+        if let Some(w) = self.windows.iter().find(|w| w.id == needle || w.addr == needle) {
             return Ok(w.clone());
         }
-        let needle = wanted.to_lowercase();
-        let hits: Vec<&Window> = list.iter().filter(|w| !needle.is_empty() && (w.class.to_lowercase().contains(&needle) || w.title.to_lowercase().contains(&needle))).collect();
+        // The id of a window that is gone must not hit another one, "w3" for example "w3schools".
+        let id = needle.starts_with("0x") || needle.strip_prefix('w').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let by_text = !needle.is_empty() && !id;
+        let hits: Vec<&Window> = self.windows.iter().filter(|w| by_text && (w.class.to_lowercase().contains(&needle) || w.title.to_lowercase().contains(&needle))).collect();
         match hits[..] {
             [one] => Ok(one.clone()),
             [] => Err(format!("no window '{wanted}' on this workspace")),
@@ -394,15 +449,10 @@ impl Agent {
     /// Picture of `area` (logical) or of everything. Asks the compositor only if something changed.
     pub fn shoot(&mut self, area: Option<Rect>, force: bool) -> Result<Shot, String> {
         self.listen()?;
-        let signal = self.shared.now();
-        if let Some(g) = &signal.geometry {
-            if let Ok(claim) = Claim::parse(g) {
-                self.claim = Some(claim);
-            }
-            self.shared.update(|s| s.geometry = None);
-        }
+        // In this order: a monitor that changes in between makes the next picture a new one.
+        let dirty = self.shared.now().dirty;
         let claim = self.attached()?.clone();
-        let fresh = force || self.source.is_none() || self.frame_at != Some(signal.dirty);
+        let fresh = force || self.source.is_none() || self.frame_at != Some(dirty);
         if fresh {
             let source = match &mut self.source {
                 Some(s) => s,
@@ -410,7 +460,7 @@ impl Agent {
             };
             self.frame_at = None;
             source.grab(FRAME_TIMEOUT).map_err(|e| e.to_string())?;
-            self.frame_at = Some(signal.dirty);
+            self.frame_at = Some(dirty);
         }
         let frame = self.source.as_ref().and_then(|s| s.frame()).ok_or("the capture gave no picture")?;
         let (sx, sy) = (frame.width as f64 / claim.w, frame.height as f64 / claim.h);
@@ -423,7 +473,7 @@ impl Agent {
                 Crop { x, y, w, h }
             }
         };
-        let options = EncodeOptions { max_edge: self.config.max_edge, quality: self.config.quality, fine: area.is_some(), try_png: true };
+        let options = EncodeOptions { max_edge: self.config.max_edge, quality: self.config.quality, fine: area.is_some() };
         let picture = if picture::is_blank(&frame) { None } else { Some(self.scaler.encode(&frame, crop, &options)?) };
         let (width, height) = picture::fit(crop.w, crop.h, options.max_edge);
         self.images += 1;
@@ -433,7 +483,8 @@ impl Agent {
         if self.views.len() > REMEMBERED_VIEWS {
             self.views.pop_front();
         }
-        Ok(Shot { picture, view, fresh })
+        let close_up = (crop.w, crop.h) != (frame.width, frame.height);
+        Ok(Shot { picture, view, close_up, fresh })
     }
 
     /// Lets the applications finish drawing.
@@ -448,8 +499,8 @@ impl Agent {
         let before = self.shared.now().opened;
         let start = Instant::now();
         self.call("spawn", &[("cmd", command.to_string())], QUICK)?;
-        let opened = self.shared.wait(wait.saturating_sub(start.elapsed()), |s| s.opened != before).opened != before;
-        Ok(opened)
+        let signal = self.shared.wait(wait.saturating_sub(start.elapsed()), |s| s.opened != before || s.stopped());
+        if signal.stopped() { Err(plugin::Error::NotSent(STOPPED.into())) } else { Ok(signal.opened != before) }
     }
 }
 
@@ -474,25 +525,18 @@ fn free_workspaces() -> Option<impl Iterator<Item = i64>> {
 /// Error text for the agent, with what to do about it.
 pub fn explain(e: &plugin::Error) -> String {
     let hint = match e.code() {
-        "stopped" => "The human pressed stop. Do not try again; ask in the chat.",
+        "stopped" => return STOPPED.into(),
         "claimed" => "Another agent works there: attach to a different workspace, e.g. \"empty\".",
-        "busy" => "The human is dragging something or typing in an X11 window, which only one of you can do at a time: wait a moment, then look again.",
-        "locked" => "The screen is locked; only the human can unlock it.",
+        "busy" => "Wait a moment, then look again.",
+        "locked" => "Only the user can unlock it.",
         "nowindow" => "Look at the current picture again.",
+        // While monitors are plugged in or out.
+        "noclaim" if e.to_string().contains("no monitor") => "Wait a moment, then look again.",
         "noclaim" => "Call attach first.",
         _ => "",
     };
     let sep = if hint.is_empty() { "" } else { ". " };
     format!("{e}{sep}{hint}")
-}
-
-/// Window texts come from applications: no line breaks or control characters, limited length.
-fn tidy(s: &str, max: usize) -> String {
-    let mut out: String = s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).take(max).collect();
-    if s.chars().count() > max {
-        out.push('…');
-    }
-    out
 }
 
 #[cfg(test)]
@@ -517,9 +561,43 @@ mod tests {
     }
 
     #[test]
-    fn window_texts_are_tidied() {
-        assert_eq!(tidy("a\nb\u{1b}[0m", 90), "a b [0m");
-        assert_eq!(tidy("äöüß", 2), "äö…");
+    fn a_cancelled_call_sends_nothing() {
+        let path = std::env::temp_dir().join(format!("offhand-cancel-{}", std::process::id()));
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let client = Arc::new(Client::connect(&path, Box::new(|_, _| {})).unwrap());
+        std::fs::remove_file(&path).unwrap();
+        let shared = Shared::default();
+        *shared.client.lock().unwrap() = Some(client.clone());
+        assert!(shared.send(&client, "click", &[]).is_ok());
+        shared.cancel();
+        assert!(matches!(shared.send(&client, "type", &[]), Err(plugin::Error::NotSent(_))));
+        let mut all = String::new();
+        let mut server = listener.accept().unwrap().0;
+        drop((client, shared)); // ends the connection
+        std::io::Read::read_to_string(&mut server, &mut all).unwrap();
+        assert_eq!(all, "1 click\n2 cancel\n");
+    }
+
+    #[test]
+    fn events_of_an_old_connection_do_not_count() {
+        let s = Shared::default();
+        s.update(|s| s.connection = 2);
+        for event in ["dirty", "stopped", "user"] {
+            s.on_event(1, event, &Fields::parse("active=1"));
+        }
+        let now = s.now();
+        assert!(now.dirty == 0 && !now.user && !now.stopped());
+        s.on_event(2, "stopped", &Fields::default());
+        assert!(s.now().stopped());
+    }
+
+    #[test]
+    fn hints_fit_the_reason() {
+        let text = |code: &str, msg: &str| explain(&plugin::Error::Refused { code: code.into(), msg: msg.into() });
+        assert_eq!(text("noclaim", "claim a workspace first"), "noclaim: claim a workspace first. Call attach first.");
+        assert_eq!(text("noclaim", "the workspace has no monitor"), "noclaim: the workspace has no monitor. Wait a moment, then look again.");
+        assert_eq!(text("busy", "another agent is typing in this application"), "busy: another agent is typing in this application. Wait a moment, then look again.");
+        assert_eq!(text("stopped", ""), STOPPED);
     }
 
     #[test]

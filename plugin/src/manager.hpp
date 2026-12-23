@@ -51,6 +51,7 @@ namespace Offhand {
         void                                      onWindowOpenEarly(PHLWINDOW w);
         void                                      onWindowOpenLate(PHLWINDOW w);
         void                                      wrapPopups();
+        bool                                      causedByAgent(wl_client* client, uint32_t serial) const;
         void                                      render(const Event::SRenderStageEvent& e);
         CAgent*                                   adopter(const PHLWINDOW& w, bool full) const;
 

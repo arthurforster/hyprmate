@@ -244,7 +244,7 @@ fn capture_loop(mut feed: Feed, slot: &(Mutex<Slot>, Condvar), bell: &UnixStream
             (Ok(_), _) => continue,
             (Err(_), _) => slot.0.lock().unwrap(),
         };
-        let trouble = result.err();
+        let trouble = result.err().map(|e| e.to_string());
         if s.fresh || s.trouble != trouble {
             s.trouble = trouble;
             let _ = (&*bell).write(&[1]);

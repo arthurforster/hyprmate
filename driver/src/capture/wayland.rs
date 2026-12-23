@@ -281,11 +281,7 @@ impl Link {
     fn start_session(&mut self, target: &Target, mode: Mode, deadline: Instant) -> Result<(), Trouble> {
         self.end_session();
         self.sync(deadline)?;
-        let named = |w: &&Workspace| w.name == target.name;
-        let numbered = |w: &&Workspace| target.number.is_some() && w.number == target.number;
-        let all = &self.seen.workspaces;
-        let found = all.iter().find(|w| named(w) && numbered(w)).or_else(|| all.iter().find(named)).or_else(|| all.iter().find(numbered));
-        let workspace = found.ok_or_else(|| Error::Gone(target.name.clone()))?.handle.clone();
+        let workspace = choose(&self.seen.workspaces, |w| (&w.name, w.number), target)?.handle.clone();
         let qh = self.queue.handle();
         let mode = match mode {
             Mode::Windows => source_manager::CaptureMode::WindowsOnly,
@@ -358,6 +354,24 @@ impl Link {
             }
         };
         Ok(Picture { width, height, opaque, turned })
+    }
+}
+
+/// The workspace that `target` means. Several can have the same name, and Hyprland tells the numbers
+/// of a monitor's workspaces only if all of them have one.
+fn choose<'a, T>(all: &'a [T], key: impl Fn(&T) -> (&str, Option<u32>), target: &Target) -> Result<&'a T, Error> {
+    let named: Vec<&T> = all.iter().filter(|w| key(w).0 == target.name).collect();
+    match named[..] {
+        [one] => Ok(one),
+        // Renamed a moment ago?
+        [] => all.iter().find(|w| target.number.is_some() && key(w).1 == target.number).ok_or_else(|| Error::Gone(format!("workspace '{}' does not exist", target.name))),
+        _ => {
+            let mut fitting = named.iter().filter(|w| key(w).1 == target.number);
+            match (fitting.next(), fitting.next()) {
+                (Some(one), None) => Ok(one),
+                _ => Err(Error::Failed(format!("several workspaces are called '{}' and Hyprland does not say which is which: rename one of them", target.name))),
+            }
+        }
     }
 }
 
@@ -537,5 +551,18 @@ mod tests {
         assert_eq!(turned(Transform::_270), (2, 3, "cfbead".into()));
         assert_eq!(turned(Transform::Flipped), (3, 2, "cbafed".into()));
         assert_eq!(turned(Transform::Flipped180), (3, 2, "defabc".into()));
+    }
+
+    #[test]
+    fn the_right_one_of_several_names() {
+        let all = [("a", Some(1)), ("web", None), ("web", Some(3)), ("mail", None), ("mail", None), ("b", None)];
+        let find = |name: &str, number| choose(&all, |w| (w.0, w.1), &Target { name: name.into(), number }).map(|w| all.iter().position(|a| std::ptr::eq(a, w)).unwrap());
+        assert_eq!((find("a", Some(1)), find("b", Some(7)), find("web", Some(3)), find("web", None)), (Ok(0), Ok(5), Ok(2), Ok(1)));
+        assert_eq!(find("new name", Some(3)), Ok(2));
+        assert!(matches!(find("new name", None), Err(Error::Gone(_))));
+        for number in [None, Some(4)] {
+            assert!(matches!(find("mail", number), Err(Error::Failed(e)) if e.contains("rename one of them")));
+        }
+        assert!(matches!(find("web", Some(4)), Err(Error::Failed(_))));
     }
 }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <hyprland/src/includes.hpp>
-#include <any>
 #include <chrono>
 #include <coroutine>
 #include <cstdint>

@@ -8,7 +8,7 @@
 
 using namespace Offhand;
 
-constexpr size_t MAX_LINE = 1024 * 1024, MAX_OUT = 8 * 1024 * 1024;
+constexpr size_t MAX_LINE = 1024 * 1024, MAX_OUT = 8 * 1024 * 1024, MAX_ARGS = 16;
 
 CConnection::CConnection(int fd) : m_fd(fd) {
     m_source = wl_event_loop_add_fd(
@@ -115,6 +115,8 @@ void CConnection::handleLine(const std::string& line) {
             const auto EQ = kv.find('=');
             if (EQ == std::string::npos)
                 throw SError{"proto", "arguments look like key=value"};
+            if (args.size() >= MAX_ARGS)
+                throw SError{"proto", "too many arguments"};
             args[kv.substr(0, EQ)] = decode(kv.substr(EQ + 1));
         }
         command(id, cmd, std::move(args));
@@ -129,9 +131,12 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
     if (cmd == "hello") {
         if (m_agent)
             throw SError{"proto", "already said hello"};
-        std::string name  = args.contains("name") && !args["name"].empty() ? shorten(args["name"], 40) : "agent";
-        auto        ALL   = manager->agents();
-        const auto  TAKEN = [&](const std::string& n) { return std::ranges::any_of(ALL, [&](const auto* a) { return a->m_name == n; }); };
+        if (args.contains("proto") && args["proto"] != "1")
+            throw SError{"proto", "this plugin speaks version 1 of the protocol"};
+        std::string name = args.contains("name") && !args["name"].empty() ? shorten(args["name"], 40) : "agent";
+        std::ranges::replace_if(name, [](unsigned char c) { return std::iscntrl(c); }, ' '); // it is shown in terminals
+        auto       ALL   = manager->agents();
+        const auto TAKEN = [&](const std::string& n) { return std::ranges::any_of(ALL, [&](const auto* a) { return a->m_name == n; }); };
         if (TAKEN(name)) {
             int i = 2;
             while (TAKEN(std::format("{} {}", name, i)))
@@ -151,7 +156,7 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
             }
         }
         m_agent = std::make_unique<CAgent>(this, name, CHyprColor(0xff000000ull | rgb));
-        send(std::format("{} ok proto=1 version={} name={} color={:06x}", id, OFFHAND_VERSION, encode(name), rgb));
+        send(std::format("{} ok proto=1 version={} name={} color={:06x} stopped={}", id, OFFHAND_VERSION, encode(name), rgb, manager->m_stopped ? 1 : 0));
         return;
     }
     if (cmd == "status") {
@@ -169,8 +174,9 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
         const auto WS = CManager::findWorkspace(args["ws"]);
         if (!WS)
             throw SError{"noworkspace", "no such workspace"};
-        m_watchWs = WS->addressableName();
-        m_events  = {"dirty", "cursor", "window"};
+        m_watchWs       = WS->addressableName();
+        m_events        = {"dirty", "cursor", "window"};
+        m_watchGeometry = CAgent::geometry(WS).value_or("");
         send(std::format("{} ok ws={}", id, encode(m_watchWs)));
         manager->rescan();
         for (const auto* A : manager->agents()) {

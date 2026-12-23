@@ -109,9 +109,24 @@ pub fn coord(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// For texts that applications or the user chose: no line breaks or control characters, limited length.
+pub fn tidy(s: &str, max: usize) -> String {
+    let mut out: String = s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).take(max).collect();
+    if s.chars().count() > max {
+        out.push('…');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foreign_texts_are_tidied() {
+        assert_eq!(tidy("a\nb\u{1b}[0m", 90), "a b [0m");
+        assert_eq!(tidy("äöüß", 2), "äö…");
+    }
 
     #[test]
     fn percent_round_trip() {

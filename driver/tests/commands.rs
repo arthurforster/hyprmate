@@ -17,7 +17,7 @@ fn shot() {
     assert!(run(&["shot", "name:web", &format!("--output={}", file.display())]).status.success());
     assert_eq!(std::fs::read(&file).unwrap().len(), png.len());
     for (args, want) in [
-        (&["shot", "9"][..], "existing: 2, web"),
+        (&["shot", "9"][..], "existing: 2, web, special:ai"),
         (&["shot"], "which workspace"),
         (&["shot", "2", "web"], "only one"),
         (&["shot", "2", "--x"], "unknown option"),
@@ -34,6 +34,9 @@ fn agents_from_outside() {
     assert_eq!(s.output(&["status"]), "no agents\n");
     assert!(s.output(&["view"]).contains("no agent has a workspace"));
     assert!(s.output(&["view", "--agent", "bob"]).contains("no agent 'bob' (connected: none)"));
+    for args in [&["view", "2", "--fps", "nan"][..], &["view", "2", "--fps=inf"], &["record", "2", "-o", "x", "--seconds", "nan"]] {
+        assert!(s.output(args).contains("is not a valid number"), "{args:?}");
+    }
     let doctor = s.output(&["doctor"]);
     let [version, plugin, wayland] = ["[FAIL] Hyprland version 0.1.0", "[ok]   plugin answers, 0 agent(s)", "[FAIL] cannot connect to Wayland"].map(|t| doctor.contains(t));
     assert!(version && plugin && wayland, "{doctor}");
@@ -88,6 +91,25 @@ fn record() {
     let text = String::from_utf8_lossy(&o.stderr);
     let new: u32 = text.split("frames, ").nth(1).and_then(|t| t.split(' ').next()?.parse().ok()).unwrap_or(0);
     assert!((3..=6).contains(&new), "{text}");
+
+    // A monitor with another scale, a workspace by its short name, a capture that fails for a while,
+    // and one that never comes back.
+    let s = Setup::new("record2", Options { width: 321.0, height: 201.0, ..Options::default() }).with_hyprland();
+    let child = recorder(&s, &["record", "ai", "--fps", "20"]).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    s.fake.event("special:ai", "geometry ws=special:ai label=special:ai monitor=FAKE-1 w=160.5 h=100.5 px_w=321 px_h=201 scale=2 transform=0 visible=1");
+    s.fake.event("special:ai", "cursor x=50 y=50 pressed=0 name=a color=ff0000");
+    std::thread::sleep(Duration::from_millis(300));
+    s.break_capture("no luck");
+    s.fake.event("special:ai", "dirty");
+    std::thread::sleep(Duration::from_millis(1300));
+    s.break_capture("gone");
+    let o = child.wait_with_output().unwrap();
+    let text = String::from_utf8_lossy(&o.stderr);
+    assert!(!o.status.success() && text.matches("no luck").count() == 1 && text.contains("2 of them new") && text.contains("ended early: gone"), "{text}");
+    let video = std::fs::read(s.runtime.join("v.raw")).unwrap();
+    let red: Vec<usize> = video[video.len() - FRAME..].as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| **p == [0, 0, 255, 255]).map(|(i, _)| i).collect();
+    assert!(!red.is_empty() && red.iter().all(|i| i % 320 >= 98 && i / 320 >= 98), "{red:?}");
 
     let o = recorder(&s, &["record", "9"]).output().unwrap();
     assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("no workspace '9'"), "{o:?}");

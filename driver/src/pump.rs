@@ -157,7 +157,7 @@ impl Feed {
     }
 
     /// Waits for the next picture. `Ok(false)` if there is none yet: poked, stopped, or nothing changed.
-    pub fn next_frame(&mut self) -> Result<bool, String> {
+    pub fn next_frame(&mut self) -> Result<bool, capture::Error> {
         self.connect_watch();
         // A plugin that goes away counts as a change, so this cannot sleep for ever.
         let watching = self.has_plugin();
@@ -185,7 +185,7 @@ impl Feed {
             self.board.update(|s| s.changed = true);
             self.not_before = Instant::now() + Duration::from_millis(500);
         }
-        result.map(|_| true).map_err(|e| e.to_string())
+        result.map(|_| true)
     }
 
     fn connect_watch(&mut self) {
@@ -200,15 +200,20 @@ impl Feed {
                 on_cursor();
             }
         });
+        // The plugin takes fewer spellings than we do, "ai" for "special:ai" for example.
+        let Ok(ws) = self.instance.workspace(&self.selector) else { return };
         let client = Client::connect(&self.instance.plugin_socket(), handler).ok();
-        self.watch = client.filter(|c| c.call("watch", &[("ws", self.selector.clone())], RETRY).is_ok());
+        self.watch = client.filter(|c| c.call("watch", &[("ws", ws.address)], RETRY).is_ok());
+        // Changes, also of the scale, that nobody told us about.
+        self.frame_size = (0, 0);
+        self.board.update(|s| s.changed = true);
     }
 
     fn grab(&mut self) -> Result<(), capture::Error> {
         let source = match &mut self.source {
             Some(s) => s,
             none => {
-                let ws = self.instance.workspace(&self.selector).map_err(capture::Error::Failed)?;
+                let ws = self.instance.workspace(&self.selector).map_err(capture::Error::Gone)?;
                 none.insert(capture::open(&self.instance, ws.target(), self.mode)?)
             }
         };
@@ -247,6 +252,9 @@ mod tests {
         b.on_event("cursor", &Fields::parse("x=100 y=0"));
         let c = b.cursor().unwrap();
         assert_eq!((c.x, c.pressed, c.color, c.name.as_str()), (0.5, false, [255, 128, 0], "a"));
+        // Another scale: fewer logical pixels, the place in the picture changes.
+        b.on_event("geometry", &Fields::parse("ws=2 w=160 h=80 px_w=200 px_h=100 scale=1.25"));
+        assert!(b.cursor().unwrap().x == 0.625 && b.state.lock().unwrap().changed);
         b.on_event(CLOSED, &Fields::default());
         assert_eq!(b.cursor(), None);
         assert_eq!((parse_color("#00ff7f"), parse_color("12")), (Some([0, 255, 127]), None));

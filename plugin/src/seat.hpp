@@ -17,7 +17,7 @@ namespace Offhand::Seat {
     void            ptrAxis(wl_client* client, wl_pointer_axis axis, double notches);
     void            ptrFrame(wl_client* client);
 
-    void            kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& keys = {});
+    void            kbEnter(SP<CWLSurfaceResource> surf, const std::vector<uint32_t>& keys = {}, bool human = false);
     void            kbLeave(SP<CWLSurfaceResource> surf);
     void            kbKey(wl_client* client, uint32_t code, bool pressed);
     void            kbMods(wl_client* client, uint32_t depressed);
@@ -33,6 +33,6 @@ namespace Offhand::Seat {
     bool humanPointerIn(wl_client* client);
     bool humanKeyboardIn(wl_client* client);
 
-    // Was this serial handed out with an agent's button press or key?
+    // Was this serial sent with an agent's input?
     bool isAgentSerial(uint32_t serial);
 }

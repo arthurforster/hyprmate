@@ -273,7 +273,6 @@ void CAgent::press(uint32_t button) {
     Seat::ptrButton(m_ptr.client, button, true);
     Seat::ptrFrame(m_ptr.client);
     m_clickAt = Clock::now();
-    ++m_clicks;
     setPos(m_pos);
     manager->startFrames();
 }
@@ -290,10 +289,11 @@ Task CAgent::doClick(const Args& a) {
     const auto TO     = argPos(a);
     const auto BUTTON = argButton(a);
     const auto MODS   = argMods(a);
-    const int  COUNT  = std::clamp<int>(argNum(a, "count", 1), 1, 3);
+    const int  COUNT  = static_cast<int>(std::clamp(argNum(a, "count", 1), 1.0, 3.0));
 
     co_await aim(TO);
     changeMods(m_mods, MODS);
+    const auto MENU = openMenu();
 
     if (COUNT > 1 || m_ptr.borrowed) {
         // In one go: a client shared with the human must see the end of the click before their mouse
@@ -315,6 +315,7 @@ Task CAgent::doClick(const Args& a) {
         unpress(BUTTON);
         changeMods(m_mods, 0);
     }
+    co_await menuCloses(MENU);
     m_result += std::format(" win=0x{:x}", reinterpret_cast<uintptr_t>(m_kbWin.get()));
 }
 

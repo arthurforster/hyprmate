@@ -4,7 +4,7 @@ use crate::agent::{Config, FRAME_TIMEOUT};
 use crate::capture::{self, Mode};
 use crate::instance::Instance;
 use crate::plugin::{Client, Reply};
-use crate::proto::coord;
+use crate::proto::{coord, tidy};
 use crate::{doctor, mcp, picture, record, view};
 use std::io::Write;
 use std::path::PathBuf;
@@ -74,6 +74,12 @@ impl Args {
         }
     }
 
+    /// Not "nan", "inf" or below zero, which `f64` would take.
+    fn positive(&self, flag: &str, env: &str, default: f64) -> Result<f64, String> {
+        let n = self.number(flag, env, default)?;
+        if n.is_finite() && n >= 0.0 { Ok(n) } else { Err(format!("{flag}: '{n}' is not a valid number")) }
+    }
+
     fn mode(&self) -> Mode {
         if self.switches.iter().any(|s| s == "--everything") { Mode::Everything } else { Mode::Windows }
     }
@@ -111,7 +117,7 @@ fn dispatch(command: &str, rest: &[String]) -> Result<bool, String> {
         "view" => {
             let a = Args::parse(rest, &["--agent", "--fps"], EVERYTHING)?;
             let instance = Instance::find()?;
-            let fps = a.number("--fps", "OFFHAND_FPS", 30.0)?;
+            let fps = a.positive("--fps", "OFFHAND_FPS", 30.0)?;
             let (workspace, agent) = match a.get("--agent") {
                 Some(name) => (agent_workspace(&instance, name)?, Some(name.to_string())),
                 None if a.rest.is_empty() => some_workspace(&instance)?,
@@ -126,7 +132,7 @@ fn dispatch(command: &str, rest: &[String]) -> Result<bool, String> {
                 workspace: a.only()?.to_string(),
                 output: PathBuf::from(output),
                 fps: a.number("--fps", "OFFHAND_FPS", 30u32)?.clamp(1, 240),
-                seconds: a.get("--seconds").map(|s| s.parse().map_err(|_| "--seconds: not a number")).transpose()?,
+                seconds: a.get("--seconds").map(|_| a.positive("--seconds", "", 0.0)).transpose()?,
                 mode: a.mode(),
             };
             record::run(Instance::find()?, options)?;
@@ -178,9 +184,10 @@ pub fn format_status(r: &Reply) -> String {
         } else {
             "idle"
         };
-        let ws = a.get("ws").filter(|w| !w.is_empty()).unwrap_or("-");
+        let text = |k| tidy(a.str(k), 40);
+        let ws = Some(text("ws")).filter(|w| !w.is_empty()).unwrap_or("-".into());
         let at = |k| a.num(k).map(coord).unwrap_or_default();
-        out.push_str(&format!("{:<20} workspace {:<12} {:<12} pointer {},{}  {state}\n", a.str("name"), ws, a.str("monitor"), at("x"), at("y")));
+        out.push_str(&format!("{:<20} workspace {:<12} {:<12} pointer {},{}  {state}\n", text("name"), ws, text("monitor"), at("x"), at("y")));
     }
     out
 }
@@ -188,7 +195,7 @@ pub fn format_status(r: &Reply) -> String {
 fn agent_workspace(instance: &Instance, name: &str) -> Result<String, String> {
     let status = plugin(instance)?.call("status", &[], Duration::from_secs(5)).map_err(|e| e.to_string())?;
     let row = status.rows.iter().find(|r| r.str("name") == name).ok_or_else(|| {
-        let names: Vec<&str> = status.rows.iter().map(|r| r.str("name")).collect();
+        let names: Vec<String> = status.rows.iter().map(|r| tidy(r.str("name"), 40)).collect();
         format!("there is no agent '{name}' (connected: {})", if names.is_empty() { "none".into() } else { names.join(", ") })
     })?;
     row.get("ws").filter(|w| !w.is_empty()).map(str::to_string).ok_or_else(|| format!("agent '{name}' has no workspace"))
@@ -201,7 +208,7 @@ fn some_workspace(instance: &Instance) -> Result<(String, Option<String>), Strin
     match working[..] {
         [one] => Ok((one.str("ws").to_string(), Some(one.str("name").to_string()))),
         [] => Err("no agent has a workspace; name one: offhand view 2".into()),
-        _ => Err(format!("which one? --agent {}", working.iter().map(|r| r.str("name")).collect::<Vec<_>>().join(" | --agent "))),
+        _ => Err(format!("which one? --agent {}", working.iter().map(|r| tidy(r.str("name"), 40)).collect::<Vec<_>>().join(" | --agent "))),
     }
 }
 
@@ -222,6 +229,15 @@ fn shot(ws: crate::instance::Workspace, output: &str, mode: Mode) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proto::Fields;
+
+    #[test]
+    fn status_is_safe_for_terminals() {
+        let row = Fields::parse("name=a%1B%5D0;x%07 ws=name:%1B%5B2J monitor=M%0A1 x=1 y=2 busy=1");
+        let text = format_status(&Reply { rows: vec![row], fields: Fields::default() });
+        assert!(text.contains("a ]0;x") && text.contains("name: [2J") && text.contains("M 1") && text.ends_with("working\n"), "{text:?}");
+        assert!(!text.trim_end().contains(char::is_control), "{text:?}");
+    }
 
     #[test]
     fn arguments() {
@@ -230,6 +246,10 @@ mod tests {
         assert_eq!((a.only().unwrap(), a.get("-o"), a.mode()), ("2", Some("out.png"), Mode::Everything));
         assert_eq!(a.number("--fps", "HP_NOT_SET", 30.0).unwrap(), 12.0);
         assert_eq!(a.number("--nix", "HP_NOT_SET", 30).unwrap(), 30);
+        for (given, good) in [("0.5", true), ("nan", false), ("inf", false), ("-1", false), ("x", false)] {
+            let a = Args::parse(&list(&format!("--fps={given}")), &["--fps"], &[]).unwrap();
+            assert_eq!(a.positive("--fps", "HP_NOT_SET", 30.0).is_ok(), good, "{given}");
+        }
         assert!(Args::parse(&list("--what"), &[], &[]).is_err());
         assert!(Args::parse(&list("-o"), &["-o"], &[]).is_err());
     }

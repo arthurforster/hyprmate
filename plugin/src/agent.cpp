@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <format>
+#include <numeric>
 #include <ranges>
 
 #include <hyprland/src/config/supplementary/executor/Executor.hpp>
@@ -20,7 +21,7 @@ using namespace Desktop::View;
 
 static const SError LOCKED{"locked", "the session is locked"};
 
-constexpr size_t    MAX_QUEUE = 256;
+constexpr size_t    MAX_QUEUE = 256, MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 
 CAgent::CAgent(IPeer* peer, std::string name, CHyprColor color) : m_peer(peer), m_name(std::move(name)), m_color(color) {
     m_timer = makeShared<CEventLoopTimer>(
@@ -56,7 +57,11 @@ bool CAgent::busy() const {
 }
 
 void CAgent::submit(uint64_t id, const std::string& cmd, Args args) {
-    if (m_queue.size() >= MAX_QUEUE) {
+    const auto BYTES = [](const Args& a) {
+        return std::accumulate(a.begin(), a.end(), size_t{0}, [](size_t n, const auto& kv) { return n + kv.first.size() + kv.second.size(); });
+    };
+    if (m_queue.size() >= MAX_QUEUE ||
+        std::accumulate(m_queue.begin(), m_queue.end(), BYTES(args), [&](size_t n, const auto& j) { return n + BYTES(j.args); }) > MAX_QUEUED_BYTES) {
         m_peer->send(std::format("{} err code=failed msg={}", id, encode("too many commands are waiting")));
         return;
     }
@@ -151,8 +156,11 @@ void CAgent::release() {
     releaseKeyboard();
     setActiveWindow(nullptr);
     m_kbWin.reset();
+    m_kbChosen = false;
 
     if (m_ws) {
+        if (m_humanHere)
+            manager->emit(m_ws, "user", " active=0");
         for (const auto& W : Desktop::windowState()->windows()) {
             if (W && W->m_workspace == m_ws)
                 manager->keepQuiet(W, false);
@@ -182,17 +190,17 @@ CBox CAgent::monitorBox() const {
     return M ? CBox{M->m_position, M->m_size} : CBox{};
 }
 
-std::optional<std::string> CAgent::geometry() const {
-    const auto M = m_ws ? m_ws->m_monitor.lock() : nullptr;
+std::optional<std::string> CAgent::geometry(const PHLWORKSPACE& ws) {
+    const auto M = ws ? ws->m_monitor.lock() : nullptr;
     if (!M) // also for a moment while monitors are plugged in and out
         return std::nullopt;
-    return std::format(" ws={} label={} monitor={} w={} h={} px_w={} px_h={} scale={} transform={} visible={}", encode(m_ws->addressableName()), encode(m_ws->displayName()),
+    return std::format(" ws={} label={} monitor={} w={} h={} px_w={} px_h={} scale={} transform={} visible={}", encode(ws->addressableName()), encode(ws->displayName()),
                        encode(M->m_name), num(M->m_size.x), num(M->m_size.y), num(M->m_transformedSize.x), num(M->m_transformedSize.y), num(M->m_scale),
-                       static_cast<int>(M->m_transform), workspaceVisible() ? 1 : 0);
+                       static_cast<int>(M->m_transform), ws->visible() ? 1 : 0);
 }
 
 std::string CAgent::requireGeometry() const {
-    if (const auto GEO = geometry())
+    if (const auto GEO = geometry(m_ws))
         return *GEO;
     throw SError{"noclaim", m_ws ? "the workspace has no monitor" : "claim a workspace first"};
 }
@@ -342,6 +350,8 @@ void CAgent::doClaim(const Args& a) {
 void CAgent::doWindows() {
     if (!m_ws)
         throw SError{"noclaim", "claim a workspace first"};
+    if (g_pSessionLockManager->isSessionLocked()) // titles can be private
+        throw LOCKED;
     const auto             ORIGIN = monitorBox().pos();
     std::vector<PHLWINDOW> list;
     const auto&            ALL = Desktop::windowState()->windows();

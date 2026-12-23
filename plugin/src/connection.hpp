@@ -18,7 +18,7 @@ namespace Offhand {
 
         std::unique_ptr<CAgent> m_agent;
         std::set<std::string>   m_events;
-        std::string             m_watchWs;
+        std::string             m_watchWs, m_watchGeometry;
         bool                    m_dead = false;
 
       private:

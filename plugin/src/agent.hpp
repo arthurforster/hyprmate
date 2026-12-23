@@ -34,12 +34,12 @@ namespace Offhand {
         bool busy() const;
 
         void release(); // workspace, focus, buttons
-        // nothing while the workspace has no monitor
-        std::optional<std::string> geometry() const;
-        void                       followMonitor();
-        CBox                       monitorBox() const;
-        bool                       ownsWindow(const PHLWINDOW& w) const;
-        bool                       workspaceVisible() const;
+        // The values of the `claim` reply; nothing while the workspace has no monitor.
+        static std::optional<std::string> geometry(const PHLWORKSPACE& ws);
+        void                              followMonitor();
+        CBox                              monitorBox() const;
+        bool                              ownsWindow(const PHLWINDOW& w) const;
+        bool                              workspaceVisible() const;
 
         // The human's input always wins. Called before Hyprland processes the event.
         void handBackPointer();
@@ -69,7 +69,7 @@ namespace Offhand {
         bool              m_hasPos = false;
         Clock::time_point m_clickAt, m_lastAction, m_lastCommit, m_humanUntil;
         bool              m_humanHere = false;
-        uint32_t          m_clicks    = 0;
+        bool              m_kbChosen  = false; // m_kbWin was set since the claim
 
         // cached cursor picture
         SP<Render::ITexture> m_cursorTex;
@@ -168,7 +168,10 @@ namespace Offhand {
         void                    setKbWindow(PHLWINDOW w);
         SP<CWLSurfaceResource>  kbSurface();
         Task                    ensureKeyboard();
+        Task                    menuCloses(WP<CWLSurfaceResource> menu);
+        WP<CWLSurfaceResource>  openMenu();
         Task                    xFocusArrived(PHLWINDOW w);
+        Task                    answered(PHLWINDOW w);
         void                    releaseKeyboard(std::optional<uint32_t> newKey = std::nullopt);
         void                    releaseKeys();
         void                    holdKeyboard(SP<CWLSurfaceResource> surf);

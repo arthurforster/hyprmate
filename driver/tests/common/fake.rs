@@ -39,7 +39,8 @@ struct Peer {
     events: Mutex<String>,
     queue: Mutex<VecDeque<(String, String, Fields)>>,
     ready: Condvar,
-    cancelled: Mutex<u64>,
+    /// How often, and the error code of the last time.
+    cancelled: Mutex<(u64, &'static str)>,
 }
 
 #[derive(Default)]
@@ -48,6 +49,7 @@ struct World {
     windows: BTreeMap<String, Vec<(u64, String)>>,
     next_window: u64,
     stopped: bool,
+    locked: bool,
     log: Vec<String>,
 }
 
@@ -90,6 +92,11 @@ impl Fake {
         }
     }
 
+    #[allow(dead_code)]
+    pub fn lock_screen(&self, on: bool) {
+        self.world.lock().unwrap().locked = on;
+    }
+
     /// Closes all connections, like a plugin reload.
     #[allow(dead_code)]
     pub fn drop_connections(&self) {
@@ -128,7 +135,7 @@ impl Fake {
                     };
                     for p in &peers {
                         if stop {
-                            p.cancel();
+                            p.cancel("stopped");
                         }
                         p.write(if stop { "* stopped\n" } else { "* resumed\n" });
                     }
@@ -139,7 +146,7 @@ impl Fake {
                     peer.write(&format!("{id} ok\n"));
                 }
                 "cancel" => {
-                    peer.cancel();
+                    peer.cancel("cancelled");
                     peer.write(&format!("{id} ok\n"));
                 }
                 _ => {
@@ -193,13 +200,21 @@ impl Fake {
                 return Ok(format!("stopped={stopped}"));
             }
             "watch" => {
+                // Hyprland takes numbers, "name:..." and "special:..."
+                if !f.str("ws").contains(':') && f.num("ws").is_none() {
+                    return Err(("noworkspace", "no such workspace"));
+                }
                 *peer.watching.lock().unwrap() = Some(f.str("ws").to_string());
                 *peer.events.lock().unwrap() = "dirty,cursor,window".into();
                 return Ok(String::new());
             }
             "hello" => {
-                *peer.name.lock().unwrap() = f.str("name").to_string();
-                return Ok("proto=1 version=fake color=ff7a1a".into());
+                let w = self.world.lock().unwrap();
+                let taken: Vec<String> = w.peers.iter().map(|p| p.name.lock().unwrap().clone()).collect();
+                let wanted = f.str("name").to_string();
+                let name = std::iter::once(wanted.clone()).chain((2..).map(|i| format!("{wanted} {i}"))).find(|n| !taken.contains(n)).unwrap();
+                *peer.name.lock().unwrap() = name.clone();
+                return Ok(format!("proto=1 version=fake name={} color=ff7a1a stopped={}", encode(&name), w.stopped as u8));
             }
             _ => {}
         }
@@ -216,8 +231,15 @@ impl Fake {
             return Ok(self.geometry(&ws));
         }
         let Some(ws) = peer.ws.lock().unwrap().clone() else { return Err(("noclaim", "")) };
-        if self.world.lock().unwrap().stopped && !matches!(command, "windows" | "info" | "release") {
-            return Err(("stopped", "the human pressed stop"));
+        let (stopped, locked) = {
+            let w = self.world.lock().unwrap();
+            (w.stopped, w.locked)
+        };
+        if stopped && !matches!(command, "windows" | "info" | "release" | "settle") {
+            return Err(("stopped", "the user stopped all agents"));
+        }
+        if locked && !matches!(command, "info" | "release" | "settle") {
+            return Err(("locked", "the session is locked"));
         }
         match command {
             "info" => Ok(self.geometry(&ws) + " x=10 y=20 user_here=0"),
@@ -266,10 +288,11 @@ impl Fake {
                 Ok(String::new())
             }
             "type" if f.str("text") == "SLOW" => {
-                let (before, start) = (*peer.cancelled.lock().unwrap(), Instant::now());
+                let (before, start) = (peer.cancelled.lock().unwrap().0, Instant::now());
                 while start.elapsed() < Duration::from_secs(20) {
-                    if *peer.cancelled.lock().unwrap() != before {
-                        return Err(("cancelled", ""));
+                    let (now, why) = *peer.cancelled.lock().unwrap();
+                    if now != before {
+                        return Err((why, ""));
                     }
                     std::thread::sleep(Duration::from_millis(5));
                 }
@@ -295,10 +318,12 @@ impl Peer {
         let _ = self.out.lock().unwrap().write_all(s.as_bytes());
     }
 
-    fn cancel(&self) {
-        *self.cancelled.lock().unwrap() += 1;
+    fn cancel(&self, why: &'static str) {
+        let mut cancelled = self.cancelled.lock().unwrap();
+        *cancelled = (cancelled.0 + 1, why);
+        drop(cancelled);
         for (id, ..) in self.queue.lock().unwrap().drain(..) {
-            self.write(&format!("{id} err code=cancelled msg=\n"));
+            self.write(&format!("{id} err code={why} msg=\n"));
         }
     }
 }

@@ -66,8 +66,6 @@ impl Crop {
 pub struct Encoded {
     pub data: Vec<u8>,
     pub mime: &'static str,
-    pub width: u32,
-    pub height: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -76,8 +74,6 @@ pub struct EncodeOptions {
     pub quality: u8,
     /// Full colour resolution, for close-ups with small coloured text.
     pub fine: bool,
-    /// Use PNG when the picture is so flat that PNG is smaller.
-    pub try_png: bool,
 }
 
 /// Restart intervals are counted in 16 bits, so JPEG in bands ends here.
@@ -121,7 +117,24 @@ impl Scaler {
         share(workers, bands, |(i, px), worker| _ = cut.band(i * BAND, &mut worker.row, px, None));
     }
 
+    /// JPEG, or PNG when the picture is so flat that PNG is smaller.
     pub fn encode(&mut self, frame: &FrameRef, crop: Crop, o: &EncodeOptions) -> Result<Encoded, String> {
+        let (w, h) = fit(crop.w, crop.h, o.max_edge);
+        let (jpeg, changes) = self.jpeg(frame, crop, o)?;
+        // Flat pictures with sharp edges: lossless is smaller. The estimate is good to about 20 %.
+        if changes * 3 + w as usize * h as usize / 100 < jpeg.len() {
+            let mut px = vec![0; w as usize * 4 * h as usize];
+            self.scale(frame, crop, w, h, &mut px);
+            let data = png(&px, w, h, png::Compression::Fast)?;
+            if data.len() < jpeg.len() {
+                return Ok(Encoded { data, mime: "image/png" });
+            }
+        }
+        Ok(Encoded { data: jpeg, mime: "image/jpeg" })
+    }
+
+    /// The file, and how many pixels differ from their left neighbour.
+    fn jpeg(&mut self, frame: &FrameRef, crop: Crop, o: &EncodeOptions) -> Result<(Vec<u8>, usize), String> {
         let (w, h) = fit(crop.w, crop.h, o.max_edge);
         if w == 0 || h == 0 || w > MAX_EDGE || h > MAX_EDGE {
             return Err(format!("cannot encode a picture of {w}x{h}"));
@@ -143,17 +156,7 @@ impl Scaler {
             // The bands are divided by restart markers, numbered 0 to 7; the last one ends the file.
             data.extend_from_slice(&[0xFF, if i + 1 == parts.len() { 0xD9 } else { 0xD0 + (i % 8) as u8 }]);
         }
-        let mut out = Encoded { data, mime: "image/jpeg", width: w, height: h };
-        // Flat pictures with sharp edges: lossless is smaller. The estimate is good to about 20 %.
-        if o.try_png && changes.into_inner() * 3 + w as usize * h as usize / 100 < out.data.len() {
-            let mut px = vec![0; row * h as usize];
-            self.scale(frame, crop, w, h, &mut px);
-            let png = png(&px, w, h, png::Compression::Fast)?;
-            if png.len() < out.data.len() {
-                (out.data, out.mime) = (png, "image/png");
-            }
-        }
-        Ok(out)
+        Ok((data, changes.into_inner()))
     }
 
     fn prepare<'a>(&'a mut self, frame: &FrameRef<'a>, crop: Crop, w: u32, h: u32) -> (Cut<'a>, &'a mut [Worker], &'a mut [Vec<u8>]) {
@@ -309,18 +312,18 @@ pub fn base64(data: &[u8], out: &mut Vec<u8>) {
 mod tests {
     use super::*;
 
-    const O: EncodeOptions = EncodeOptions { max_edge: 1568, quality: 90, fine: false, try_png: false };
+    const O: EncodeOptions = EncodeOptions { max_edge: 1568, quality: 90, fine: false };
 
     fn gradient(w: u32, h: u32) -> Vec<u8> {
         (0..w * h).flat_map(|i| [(i % w * 255 / w) as u8, (i / w * 255 / h) as u8, 90, 255]).collect()
     }
 
     /// Largest and mean difference to the B, G, R, A pixels `want`.
-    fn compare(e: &Encoded, want: &[u8]) -> (u8, f64) {
-        let mut decoder = jpeg_decoder::Decoder::new(&e.data[..]);
+    fn compare(jpeg: &[u8], size: (u32, u32), want: &[u8]) -> (u8, f64) {
+        let mut decoder = jpeg_decoder::Decoder::new(jpeg);
         let got = decoder.decode().unwrap();
         let info = decoder.info().unwrap();
-        assert_eq!((info.width as u32, info.height as u32, got.len()), (e.width, e.height, want.len() / 4 * 3));
+        assert_eq!((info.width as u32, info.height as u32, got.len()), (size.0, size.1, want.len() / 4 * 3));
         let differences = got.as_chunks::<3>().0.iter().zip(want.as_chunks::<4>().0).flat_map(|(g, w)| [g[0].abs_diff(w[2]), g[1].abs_diff(w[1]), g[2].abs_diff(w[0])]);
         let (max, sum) = differences.fold((0, 0), |(m, s), d| (d.max(m), s + d as u64));
         (max, sum as f64 / got.len() as f64)
@@ -345,8 +348,8 @@ mod tests {
             let data = gradient(w, h);
             let f = FrameRef { data: &data, width: w, height: h, opaque: false };
             for fine in [false, true] {
-                let e = Scaler::new().encode(&f, Crop::full(&f), &EncodeOptions { quality: 95, fine, ..O }).unwrap();
-                let (max, mean) = compare(&e, &data);
+                let (jpeg, _) = Scaler::new().jpeg(&f, Crop::full(&f), &EncodeOptions { quality: 95, fine, ..O }).unwrap();
+                let (max, mean) = compare(&jpeg, (w, h), &data);
                 // Tiny pictures have a step from pixel to pixel, which half the colour resolution loses.
                 let limit = if fine || w.min(h) > 100 { 6 } else { 255 };
                 assert!(max <= limit && (mean < 1.5 || limit == 255), "{w}x{h} fine {fine}: {max} {mean}");
@@ -386,10 +389,12 @@ mod tests {
     fn flat_pictures_become_png() {
         let data: Vec<u8> = (0..600 * 400).flat_map(|i| if i % 600 < 300 { [255, 255, 255, 255] } else { [40, 0, 0, 255] }).collect();
         let f = FrameRef { data: &data, width: 600, height: 400, opaque: false };
-        let mut s = Scaler::new();
-        let e = s.encode(&f, Crop::full(&f), &EncodeOptions { try_png: true, ..O }).unwrap();
-        assert_eq!((e.mime, e.width, e.height), ("image/png", 600, 400));
-        assert_eq!(s.encode(&f, Crop::full(&f), &O).unwrap().mime, "image/jpeg");
+        let e = Scaler::new().encode(&f, Crop::full(&f), &O).unwrap();
+        let info = png::Decoder::new(std::io::Cursor::new(&e.data)).read_info().unwrap().info().size();
+        assert_eq!((e.mime, info), ("image/png", (600, 400)));
+        let data = gradient(600, 400);
+        let f = FrameRef { data: &data, ..f };
+        assert_eq!(Scaler::new().encode(&f, Crop::full(&f), &O).unwrap().mime, "image/jpeg");
     }
 
     #[test]
@@ -398,7 +403,7 @@ mod tests {
         let f = FrameRef { data: &data, width: 40_000, height: 1, opaque: false };
         assert!(Scaler::new().encode(&f, Crop::full(&f), &EncodeOptions { max_edge: 0, ..O }).is_err());
         assert!(Scaler::new().encode(&f, Crop { x: 0, y: 0, w: 0, h: 1 }, &O).is_err());
-        assert_eq!(Scaler::new().encode(&f, Crop::full(&f), &O).unwrap().width, 1568);
+        assert!(Scaler::new().encode(&f, Crop::full(&f), &O).is_ok());
     }
 
     #[test]
@@ -421,9 +426,10 @@ mod tests {
             let f = FrameRef { data: &data, width: w, height: h, opaque: round % 2 == 0 };
             let (x, y) = (random(w as u64) as u32, random(h as u64) as u32);
             let crop = Crop { x, y, w: 1 + random((w - x) as u64) as u32, h: 1 + random((h - y) as u64) as u32 };
-            let options = EncodeOptions { max_edge: random(100) as u32, quality: random(101) as u8, fine: round % 3 == 0, try_png: false };
-            let e = scaler.encode(&f, crop, &options).unwrap();
-            compare(&e, &vec![0; (e.width * e.height * 4) as usize]);
+            let options = EncodeOptions { max_edge: random(100) as u32, quality: random(101) as u8, fine: round % 3 == 0 };
+            let size = fit(crop.w, crop.h, options.max_edge);
+            compare(&scaler.jpeg(&f, crop, &options).unwrap().0, size, &vec![0; (size.0 * size.1 * 4) as usize]);
+            scaler.encode(&f, crop, &options).unwrap();
             let (ow, oh) = (1 + random(200) as u32, 1 + random(200) as u32);
             let mut out = vec![0; (ow * oh * 4) as usize];
             scaler.scale(&f, crop, ow, oh, &mut out);

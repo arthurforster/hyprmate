@@ -266,10 +266,12 @@ CAgentKeymap::SStroke CAgentKeymap::parseCombo(const std::string& combo) const {
         }
     }
 
-    // a single character, layout keys only
-    if (const auto U = utf8to32(KEY); U.size() == 1) {
-        if (const auto S = strokeFor(U[0]))
-            return {S->code, S->mods | mods};
+    // a single character, layout keys only; "Ctrl+C" means the key and not shift
+    if (auto U = utf8to32(KEY); U.size() == 1) {
+        if ((mods & (MOD_CTRL | MOD_ALT | MOD_SUPER)) && U[0] >= U'A' && U[0] <= U'Z')
+            U[0] += U'a' - U'A';
+        if (const auto IT = m_base.chars.find(U[0]); IT != m_base.chars.end())
+            return {IT->second.code, IT->second.mods | mods};
     }
 
     const auto ALIAS = ALIASES.find(lower(KEY));

@@ -38,17 +38,33 @@ void CAgent::setKbWindow(PHLWINDOW w) {
         return;
     if (w->isFloating())
         Desktop::windowState()->raise(w);
-    m_kbWin = w;
+    m_kbWin    = w;
+    m_kbChosen = true;
+}
+
+// The menu that gets the keys, if one is open.
+WP<CWLSurfaceResource> CAgent::openMenu() {
+    std::erase_if(m_popups, [](const auto& p) { return !p || !p->m_surface || !p->m_surface->m_surface; });
+    return !m_popups.empty() && m_popups.back()->m_surface->m_mapped ? m_popups.back()->m_surface->m_surface : WP<CWLSurfaceResource>{};
+}
+
+// The application needs a moment to close its menu. What comes earlier is lost with it.
+Task CAgent::menuCloses(WP<CWLSurfaceResource> menu) {
+    // Counted, not timed: a busy machine gets more time.
+    for (int i = 0; menu && openMenu() == menu && i < 40; ++i)
+        co_await sleep(5);
 }
 
 SP<CWLSurfaceResource> CAgent::kbSurface() {
-    std::erase_if(m_popups, [](const auto& p) { return !p || !p->m_surface || !p->m_surface->m_surface; });
-    if (!m_popups.empty() && m_popups.back()->m_surface->m_mapped)
-        return m_popups.back()->m_surface->m_surface.lock();
+    if (const auto MENU = openMenu().lock())
+        return MENU;
 
     auto w = m_kbWin.lock();
     if (!ownsWindow(w)) {
-        // the top-most window takes over
+        // At first the top-most window has the focus. But if the one that had it is gone, the
+        // agent must choose: what it wanted to type there may do harm elsewhere.
+        if (m_kbChosen)
+            return nullptr;
         w = nullptr;
         for (const auto& W : Desktop::windowState()->windows() | std::views::reverse) {
             if (ownsWindow(W) && W->acceptsInput() && !W->backend().traits().overrideRedirect) {
@@ -56,7 +72,7 @@ SP<CWLSurfaceResource> CAgent::kbSurface() {
                 break;
             }
         }
-        m_kbWin = w;
+        setKbWindow(w);
     }
     return w ? w->wlSurface()->resource() : nullptr;
 }
@@ -124,13 +140,27 @@ Task CAgent::xFocusArrived(PHLWINDOW w) {
     }
 }
 
+// The client has read everything it was sent so far. Qt applies a new keyboard focus only after asking
+// the compositor in return, and loses keys that come earlier.
+Task CAgent::answered(PHLWINDOW w) {
+    if (!w || w->backend().isX11())
+        co_return;
+    bool       pong     = false;
+    const auto LISTENER = w->backend().m_events.pong.listen([&pong] { pong = true; });
+    w->backend().ping();
+    // Counted, not timed: a busy machine gets more time. A program that hangs does not hold us up for long.
+    for (int i = 0; !pong && i < 50; ++i)
+        co_await sleep(i < 10 ? 1 : 4);
+}
+
 Task CAgent::ensureKeyboard() {
-    const auto START = Clock::now();
+    const auto START    = Clock::now();
+    int        xAnswers = 0;
     while (true) {
         requireReady();
         const auto SURF = kbSurface();
         if (!SURF)
-            throw SError{"nowindow", "there is no window to type into"};
+            throw SError{"nowindow", m_kbChosen ? "the window that had the keyboard focus is gone, click or focus another one first" : "there is no window to type into"};
         const auto WIN    = m_kbWin.lock();
         const auto CLIENT = SURF->client();
         const bool X11    = WIN && WIN->backend().isX11();
@@ -164,7 +194,8 @@ Task CAgent::ensureKeyboard() {
         if (!XFOCUS || m_kb.surf != SURF || m_activeWin != m_kbWin)
             setActiveWindow(WIN);
 
-        if (m_kb.surf != SURF) {
+        const bool MOVED = m_kb.surf != SURF;
+        if (MOVED) {
             if (m_kb.client && m_kb.client != CLIENT)
                 releaseKeyboard();
             if (OTHER)
@@ -190,8 +221,14 @@ Task CAgent::ensureKeyboard() {
         }
 
         if (!XFOCUS) {
+            if (++xAnswers > 5)
+                throw SError{"nowindow", "this X11 program gives the keyboard focus to another of its windows, probably a dialog; click that one"};
             co_await xFocusArrived(WIN);
             continue;
+        }
+        if (MOVED) {
+            co_await answered(WIN);
+            continue; // things may have changed meanwhile
         }
         co_return;
     }
@@ -235,7 +272,7 @@ void CAgent::releaseKeyboard(std::optional<uint32_t> newKey) {
         auto keys = g_pInputManager->getKeysFromAllKBs();
         if (newKey)
             std::erase(keys, *newKey);
-        Seat::kbEnter(g_pSeatManager->m_state.keyboardFocus.lock(), keys);
+        Seat::kbEnter(g_pSeatManager->m_state.keyboardFocus.lock(), keys, true);
         Seat::kbHumanMods(CLIENT);
     }
     m_kb.destroyed.reset();
@@ -285,33 +322,45 @@ void CAgent::sendStroke(uint32_t code, uint32_t mods) {
 }
 
 Task CAgent::doType(const Args& a) {
-    const auto TEXT = utf8to32(argStr(a, "text"));
+    auto TEXT = utf8to32(argStr(a, "text"));
+    for (size_t at = 0; (at = TEXT.find(U"\r\n", at)) != std::u32string::npos;)
+        TEXT.erase(at, 1); // one line end, not two
     keymap->prepare(TEXT);
 
-    constexpr size_t CHUNK = 32;
+    constexpr size_t            CHUNK = 32;
+    std::optional<PHLWINDOWREF> target;
     for (size_t i = 0; i < TEXT.size();) {
         co_await humanClear();
         co_await ensureKeyboard();
-        const size_t END = std::min(TEXT.size(), i + CHUNK);
+        if (!target)
+            target = m_kbWin;
+        else if (*target != m_kbWin)
+            throw SError{"nowindow", std::format("a new window took the keyboard focus after {} characters", i)};
+        const size_t START = i, END = std::min(TEXT.size(), i + CHUNK);
         for (; i < END; ++i) {
             auto stroke = keymap->strokeFor(TEXT[i]);
             if (!stroke) {
                 if (TEXT[i] < 0x20 || TEXT[i] == 0x7f)
                     continue;
-                // more special characters than spare keys, or another agent took the key
-                keymap->prepare(std::u32string_view(TEXT).substr(i));
+                // More special characters than spare keys, or another agent took the key. Press at
+                // least one of them before pausing, or two agents could take them from each other forever.
+                if (i == START)
+                    keymap->prepare(std::u32string_view(TEXT).substr(i));
                 break;
             }
             sendStroke(stroke->code, stroke->mods);
         }
         changeMods(m_mods, 0);
+        if (i == START)
+            continue;
         manager->startFrames();
         co_await sleep(3);
     }
 }
 
 Task CAgent::doKey(const Args& a) {
-    const int                          HOLD = std::clamp<int>(argNum(a, "hold", 0), 0, 10000);
+    static const std::set<uint32_t>    CLOSES_MENUS = {KEY_ESC, KEY_ENTER, KEY_KPENTER, KEY_SPACE};
+    const int                          HOLD         = static_cast<int>(std::clamp(argNum(a, "hold", 0), 0.0, 10000.0));
     std::stringstream                  ss(argStr(a, "keys"));
     std::vector<CAgentKeymap::SStroke> strokes;
     for (std::string k; ss >> k;)
@@ -322,6 +371,7 @@ Task CAgent::doKey(const Args& a) {
     for (const auto& S : strokes) {
         co_await humanClear();
         co_await ensureKeyboard();
+        const auto MENU = CLOSES_MENUS.contains(S.code) ? openMenu() : WP<CWLSurfaceResource>{};
         if (HOLD > 0) {
             changeMods(m_mods, S.mods);
             Seat::kbKey(m_kb.client, S.code, true);
@@ -332,6 +382,7 @@ Task CAgent::doKey(const Args& a) {
         releaseKeys();
         manager->startFrames();
         co_await sleep(5);
+        co_await menuCloses(MENU);
     }
 }
 

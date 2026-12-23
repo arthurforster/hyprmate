@@ -190,7 +190,7 @@ fn failures_stop_the_batch() {
     // The human stops everything, and lets it go on.
     assert!(s.output(&["stop"]).contains("stopped"));
     let (text, _, error) = m.call("act", json!({"actions": [{"action": "key", "keys": "a"}]}));
-    assert!(error && text.contains("human pressed stop"), "{text}");
+    assert!(error && text.contains("the user stopped all agents"), "{text}");
     assert!(s.output(&["status"]).contains("STOPPED"));
     s.output(&["resume"]);
     assert!(!m.call("act", json!({"actions": [{"action": "key", "keys": "a"}]})).2);
@@ -205,11 +205,12 @@ fn agents_run_side_by_side_and_can_be_cancelled() {
     // A second process with the same default name becomes a different agent.
     let (text, _, error) = other.call("attach", json!({"workspace": "2"}));
     assert!(error && text.contains("claimed"), "{text}");
-    assert!(!other.call("attach", json!({"workspace": "empty"})).2);
+    let (text, _, error) = other.call("attach", json!({"workspace": "empty"}));
+    assert!(!error && text.contains("The user sees you as \"claude 2\""), "{text}");
     let (text, _, error) = m.call("attach", json!({"workspace": "3", "agent": "helper"}));
     assert!(!error, "{text}");
     let status = s.output(&["status"]);
-    assert!(status.contains("claude-2") && status.contains("helper") && status.lines().count() == 3, "{status}");
+    assert!(status.contains("claude 2 ") && status.contains("helper") && status.lines().count() == 3, "{status}");
 
     let slow = m.tool("act", json!({"actions": [{"action": "type", "text": "SLOW"}, {"action": "key", "keys": "x"}]}));
     let queued = m.tool("look", json!({}));
@@ -435,4 +436,122 @@ fn changes_nobody_looks_at_are_turned_off() {
     s.fake.event("2", "dirty");
     std::thread::sleep(Duration::from_millis(50));
     assert!(!m.call("look", json!({})).0.contains("unchanged"));
+}
+
+const FAKE: &str = "monitor=FAKE-1 px_w=1280 px_h=720 transform=0";
+
+#[test]
+fn reports_about_the_monitor() {
+    let s = Setup::new("monitor", Options::default());
+    let mut m = Mcp::start(&s);
+    m.call("attach", json!({"workspace": "2"}));
+    let note = json!({"x": 1, "y": 1, "text": "?"});
+    assert!(m.call("annotate", note.clone()).0.contains("only sees it while"));
+    // The user comes to look. That counts at once, not only with the next picture.
+    s.fake.event("2", &format!("geometry ws=2 label=2 {FAKE} w=640 h=360 scale=2 visible=1"));
+    s.fake.event("2", "user active=1");
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!m.call("annotate", note).0.contains("only sees it while"));
+
+    // What is still unread about the old workspace says nothing about the new one.
+    s.fake.event("2", &format!("geometry ws=2 label=2 {FAKE} w=320 h=180 scale=4 visible=1"));
+    std::thread::sleep(Duration::from_millis(50));
+    let (text, ..) = m.call("attach", json!({"workspace": "5"}));
+    assert!(text.contains("Workspace 5 on FAKE-1") && text.contains("not visible") && !text.contains("user=1"), "{text}");
+    let click = json!({"actions": [{"action": "click", "x": 1000, "y": 500}], "return_image": false});
+    let clicked = |s: &Setup| s.fake.log().into_iter().rfind(|l| l.contains(" click ")).unwrap();
+    m.call("look", json!({}));
+    m.call("act", click.clone());
+    assert!(clicked(&s).contains("x=816.73 y=408.57"), "{}", clicked(&s));
+    // Half as many logical pixels.
+    s.fake.event("5", &format!("geometry ws=5 label=5 {FAKE} w=640 h=360 scale=2 visible=1"));
+    std::thread::sleep(Duration::from_millis(50));
+    let (text, ..) = m.call("look", json!({}));
+    assert!(!text.contains("unchanged") && !text.contains("close-up"), "{text}");
+    m.call("act", click);
+    assert!(clicked(&s).contains("x=408.37 y=204.29"), "{}", clicked(&s));
+}
+
+#[test]
+fn window_names() {
+    let s = Setup::new("names", Options::default());
+    let mut m = Mcp::start(&s);
+    // The list works without a picture, too.
+    s.break_capture("no luck");
+    let (text, size, error) = m.call("attach", json!({"workspace": "2"}));
+    assert!(error && size.is_none() && text.contains("Workspace 2 on FAKE-1 is yours") && text.contains("No picture: no luck"), "{text}");
+    m.call("launch", json!({"command": "w3schools 0xab"}));
+    let (text, _, error) = m.call("windows", json!({}));
+    assert!(!error && text.contains("w1 fake \"w3schools 0xab\" 100,50 400x300") && text.contains("logical pixels"), "{text}");
+    s.repair_capture();
+    let mut close = |window: &str| m.call("act", json!({"actions": [{"action": "close", "window": window}], "return_image": false})).0;
+    for gone in ["w3", "0xab", "W3", "0xabc2"] {
+        assert!(close(gone).contains(&format!("no window '{gone}'")), "{gone}");
+    }
+    assert!(!s.fake.log().iter().any(|l| l.contains(" close ")));
+    for good in ["w1", "W1", "0xabc1", "w3s", "Schools"] {
+        assert!(close(good).starts_with("close ok"), "{good}");
+    }
+}
+
+#[test]
+fn stopped_agents_see_nothing() {
+    let s = Setup::new("stopped", Options::default());
+    let mut m = Mcp::start(&s);
+    m.call("attach", json!({"workspace": "2"}));
+    // During a wait, and in the middle of a command.
+    for action in [json!({"action": "wait", "ms": 20_000}), json!({"action": "type", "text": "SLOW"})] {
+        let id = m.tool("act", json!({"actions": [action, {"action": "key", "keys": "x"}]}));
+        std::thread::sleep(Duration::from_millis(300));
+        let start = Instant::now();
+        s.output(&["stop"]);
+        let r = m.answer(id)["result"].clone();
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(start.elapsed() < Duration::from_secs(5) && r["isError"] == true && r["content"].as_array().unwrap().len() == 1, "{text}");
+        assert!(text.contains("failed: stopped") && text.contains("Not done: key") && text.matches("user stopped all agents").count() == 1, "{text}");
+        for (tool, args) in [("look", json!({})), ("windows", json!({})), ("launch", json!({"command": "foot"})), ("attach", json!({"workspace": "3"}))] {
+            let (text, size, error) = m.call(tool, args);
+            assert!(error && size.is_none() && text.contains("the user stopped all agents"), "{tool}: {text}");
+        }
+        // One that comes only now.
+        let (text, size, error) = Mcp::start(&s).call("attach", json!({"workspace": "4"}));
+        assert!(error && size.is_none() && text.contains("the user stopped all agents"), "{text}");
+        s.output(&["resume"]);
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!m.call("look", json!({})).2);
+    }
+    let log = s.fake.log();
+    assert!(!log.iter().any(|l| l.contains(" key ") || l.contains("spawn") || l.contains("ws=3") || l.contains("ws=4")), "{log:?}");
+    // It also ends a wait for changes.
+    let id = m.tool("look", json!({"wait_ms": 20_000}));
+    std::thread::sleep(Duration::from_millis(300));
+    let start = Instant::now();
+    s.output(&["stop"]);
+    assert!(m.answer(id)["result"]["isError"] == true && start.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_locked_screen_shows_nothing() {
+    let s = Setup::new("locked", Options::default());
+    let mut m = Mcp::start(&s);
+    m.call("attach", json!({"workspace": "2"}));
+    assert!(m.call("launch", json!({"command": "private"})).0.contains("w1 fake \"private\""));
+    s.fake.lock_screen(true);
+    s.fake.event("2", "window what=open addr=0xabc9 class= title=");
+    let calls = [
+        ("look", json!({})),
+        ("look", json!({"window": "w1"})),
+        ("windows", json!({})),
+        ("annotate", json!({"x": 1, "y": 1})),
+        ("act", json!({"actions": [{"action": "click", "x": 1, "y": 1}]})),
+        ("attach", json!({"workspace": "2"})),
+    ];
+    for (tool, args) in calls {
+        let (text, size, error) = m.call(tool, args);
+        assert!(error && size.is_none() && !text.contains("private") && !text.contains("w1"), "{tool}: {text}");
+        assert!(text.matches("the session is locked").count() == 1, "{tool}: {text}");
+    }
+    s.fake.lock_screen(false);
+    let (text, size, error) = m.call("look", json!({}));
+    assert!(!error && size.is_some() && text.contains("\"private\""), "{text}");
 }

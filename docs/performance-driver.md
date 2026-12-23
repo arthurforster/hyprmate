@@ -108,13 +108,13 @@ The smaller ones are slower. `panic = "abort"` would also let one bug end the wo
 The code needs no vector instructions; on x86-64 it uses AVX2 if there is some. For ARMv6 (Pi Zero W):
 
 - `cargo check --target arm-unknown-linux-gnueabihf` passes.
-- **Emulated** (`qemu-arm`, CPU `arm1176`, musl): 26 unit tests pass and `mcp` answers a short session.
+- **Emulated** (`qemu-arm`, CPU `arm1176`, musl): the 26 unit tests that existed then pass and `mcp` answers a short session.
 - Speed on a real one is unknown. Whether Hyprland itself runs there was not looked at.
 
 ## Tests
 
-`cargo test`: 38 tests, ten rounds in a row without a failure. 78 % of the lines are run by them
-(`cargo llvm-cov`). Not covered are `view.rs` (0 %) and most of `capture/wayland.rs` (21 %), which need a
+`cargo test`: 47 tests, five rounds in a row without a failure. 81 % of the lines are run by them
+(`cargo llvm-cov`). Not covered are `view.rs` (0 %) and most of `capture/wayland.rs` (29 %), which need a
 compositor; they were tried by hand in the VM with the real plugin.
 
 Randomised tests, the same in every run, no fuzzer needed: line protocol (20 000 texts), coordinates

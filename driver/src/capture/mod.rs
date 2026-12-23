@@ -35,7 +35,7 @@ pub struct Target {
 pub enum Error {
     /// The compositor lacks a protocol.
     Unsupported(String),
-    /// No such workspace (any more).
+    /// No such workspace (any more); the text says it all.
     Gone(String),
     /// No frame in time, usually because the monitor is off.
     Timeout,
@@ -46,12 +46,11 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Unsupported(p) => write!(f, "Hyprland does not offer {p}, version 0.57 or newer is needed"),
-            Error::Gone(w) => write!(f, "workspace '{w}' does not exist"),
             Error::Timeout => write!(
                 f,
                 "Hyprland delivered no picture in time. Either it is overloaded, or the monitor is switched off (DPMS); then nothing can be captured until the user switches it on"
             ),
-            Error::Failed(e) => f.write_str(e),
+            Error::Gone(e) | Error::Failed(e) => f.write_str(e),
         }
     }
 }

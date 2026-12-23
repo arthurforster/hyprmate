@@ -1,6 +1,7 @@
 //! Finds the running Hyprland instance and asks it simple read-only questions.
 
 use crate::capture::Target;
+use crate::proto::tidy;
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -20,9 +21,9 @@ pub struct Workspace {
     pub id: Option<i64>,
     /// Name shown to the user, which is also the name in `ext-workspace-v1`.
     pub name: String,
+    /// The selector that means this workspace and no other.
     pub address: String,
     pub monitor: String,
-    pub windows: u64,
 }
 
 impl Workspace {
@@ -115,7 +116,7 @@ impl Instance {
         match pick_workspace(&all, selector) {
             Some(w) => Ok(w.clone()),
             None => {
-                let names: Vec<&str> = all.iter().map(|w| w.name.as_str()).collect();
+                let names: Vec<String> = all.iter().map(|w| tidy(&w.name, 40)).collect();
                 Err(format!("there is no workspace '{selector}' (existing: {})", names.join(", ")))
             }
         }
@@ -124,7 +125,7 @@ impl Instance {
 
 fn parse_workspace(w: &Value) -> Workspace {
     let text = |k: &str| w[k].as_str().unwrap_or("").to_string();
-    Workspace { id: w["id"].as_i64(), name: text("name"), address: text("address"), monitor: text("monitor"), windows: w["windows"].as_u64().unwrap_or(0) }
+    Workspace { id: w["id"].as_i64(), name: text("name"), address: text("address"), monitor: text("monitor") }
 }
 
 fn pick_workspace<'a>(all: &'a [Workspace], selector: &str) -> Option<&'a Workspace> {
@@ -166,7 +167,7 @@ mod tests {
 
     #[test]
     fn workspace_selectors() {
-        let ws = |id, name: &str, address: &str| Workspace { id, name: name.into(), address: address.into(), monitor: String::new(), windows: 0 };
+        let ws = |id, name: &str, address: &str| Workspace { id, name: name.into(), address: address.into(), monitor: String::new() };
         let all = [ws(Some(1), "1", "1"), ws(Some(2), "mail", "2"), ws(None, "web", "name:web"), ws(None, "special:ai", "special:ai")];
         let name = |s| pick_workspace(&all, s).map(|w| w.name.as_str());
         assert_eq!(name("2"), Some("mail"));

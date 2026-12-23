@@ -155,7 +155,7 @@ void Offhand::renderAgent(CAgent& a, PHLMONITOR mon, Render::CRenderContext& ctx
     if (!a.m_cursorTex || a.m_cursorTexScale != mon->m_scale || a.m_cursorTexKey != KEY)
         buildCursor(a, mon->m_scale, KEY);
 
-    if (const auto AGE = since(a.m_clickAt); AGE < 320 && a.m_clicks) {
+    if (const auto AGE = since(a.m_clickAt); AGE < 320) {
         const double T = AGE / 320.0, R = 8 + 24 * (1 - std::pow(1 - T, 3));
         draw(ringTexture(a, mon->m_scale), CBox{a.m_pos.x - R, a.m_pos.y - R, 2 * R, 2 * R}, mon, ctx, 1 - T);
     }
@@ -174,14 +174,16 @@ void Offhand::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) 
     if (!m.tex || m.texScale != mon->m_scale) {
         const auto   PILL = m.text.empty() ? Vector2D{} : measure(m.text, 15, 360);
         const double M    = m.shape == "arrow" ? 90 : 14; // room around the box
-        const double W = std::max(m.box.w + 2 * M, PILL.x + 4), H = m.box.h + 2 * M + (m.text.empty() ? 0 : PILL.y + 6);
-        // keep the note on the monitor: above the box if there is no space below
+        const double H    = m.box.h + 2 * M + (m.text.empty() ? 0 : PILL.y + 6);
+        // keep the note on the monitor: above the box if there is no space below, and moved sideways
         const bool   ABOVE = !m.text.empty() && m.box.y + m.box.h + M + PILL.y + 6 > mon->m_size.y;
         const double TOP   = ABOVE ? PILL.y + 6 : 0;
+        const double NOTE  = std::clamp(m.box.x - M + 2, 0.0, std::max(0.0, mon->m_size.x - PILL.x));
+        const double LEFT = std::min(m.box.x - M, NOTE), W = std::max(m.box.x + m.box.w + M, NOTE + PILL.x + 2) - LEFT;
 
         SCanvas      c(W, H, mon->m_scale);
         const auto   SHAPE = [&] {
-            const double X = M, Y = TOP + M;
+            const double X = m.box.x - LEFT, Y = TOP + M;
             if (m.shape == "circle") {
                 cairo_save(c.cr);
                 cairo_translate(c.cr, X + m.box.w / 2, Y + m.box.h / 2);
@@ -209,12 +211,12 @@ void Offhand::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) 
         cairo_set_line_width(c.cr, 4);
         cairo_stroke(c.cr);
         if (!m.text.empty())
-            pill(c.cr, m.text, 15, 360, &c, Vector2D(2.0, ABOVE ? 0.0 : m.box.h + 2 * M + 2), m.color);
+            pill(c.cr, m.text, 15, 360, &c, Vector2D(NOTE - LEFT, ABOVE ? 0.0 : m.box.h + 2 * M + 2), m.color);
 
         m.tex      = c.texture();
         m.texScale = mon->m_scale;
-        m.texBox   = CBox{m.box.x - M, m.box.y - M - TOP, W, H};
+        m.texBox   = CBox{LEFT, m.box.y - M - TOP, W, H};
     }
-    const auto LEFT = std::chrono::duration_cast<Ms>(m.until - Clock::now()).count();
-    draw(m.tex, m.texBox.copy().translate(mon->m_position), mon, ctx, std::clamp(LEFT / 250.F, 0.F, 1.F));
+    const auto TIME = std::chrono::duration_cast<Ms>(m.until - Clock::now()).count();
+    draw(m.tex, m.texBox.copy().translate(mon->m_position), mon, ctx, std::clamp(TIME / 250.F, 0.F, 1.F));
 }
