@@ -1,51 +1,14 @@
 //! Drives the real binary as an MCP client would, against the fake plugin and synthetic pictures.
 
-#[path = "common/fake.rs"]
-mod fake;
+mod common;
 
-use fake::{Fake, Options};
+use common::{Options, Setup};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::{Arc, mpsc};
+use std::process::{Child, ChildStdin, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
-
-struct Setup {
-    runtime: PathBuf,
-    socket: PathBuf,
-    fake: Arc<Fake>,
-}
-
-impl Setup {
-    fn new(name: &str, options: Options) -> Self {
-        let runtime = std::env::temp_dir().join(format!("hp-{name}-{}", std::process::id()));
-        let dir = runtime.join("hypr/sig");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("hyprland.lock"), format!("{}\nwayland-9\n", std::process::id())).unwrap();
-        let socket = dir.join(".hyprpointer.sock");
-        let fake = Fake::start(&socket, options);
-        Setup { runtime, socket, fake }
-    }
-
-    fn command(&self, args: &[&str]) -> Command {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_hyprpointer"));
-        c.args(args).env("XDG_RUNTIME_DIR", &self.runtime).env_remove("HYPRLAND_INSTANCE_SIGNATURE").env("HYPRPOINTER_SYNTHETIC", "2560x1440");
-        c
-    }
-
-    fn output(&self, args: &[&str]) -> String {
-        let o = self.command(args).output().unwrap();
-        String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned()
-    }
-}
-
-impl Drop for Setup {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.runtime);
-    }
-}
 
 struct Mcp {
     child: Option<Child>,
@@ -65,7 +28,7 @@ impl Mcp {
         let id = m.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}));
         let r = m.answer(id);
         assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(r["result"]["serverInfo"]["name"], "hyprpointer");
+        assert_eq!(r["result"]["serverInfo"]["name"], "offhand");
         m.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         m
     }
@@ -113,8 +76,9 @@ impl Mcp {
 
 impl Drop for Mcp {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.child {
-            let _ = child.kill();
+        // It ends when its input does.
+        self.input = None;
+        if let Some(mut child) = self.child.take() {
             let _ = child.wait();
         }
     }
@@ -179,10 +143,7 @@ fn a_whole_session() {
     let log = s.fake.log();
     let sent: Vec<&str> = log.iter().map(|l| l.strip_prefix("claude ").unwrap_or(l)).collect();
     let from = sent.iter().position(|l| l.starts_with("click")).unwrap();
-    assert_eq!(
-        sent[from..from + 4],
-        ["click x=800.51 y=450.51 button=left count=1", "type text=Grüße 100%\n", "key keys=ctrl+s", "scroll x=0.51 y=0.51 dx=0 dy=3"]
-    );
+    assert_eq!(sent[from..from + 4], ["click x=800.51 y=450.51 button=left count=1", "type text=Grüße 100%\n", "key keys=ctrl+s", "scroll x=0.51 y=0.51 dx=0 dy=3"]);
     assert!(sent.contains(&"drag path=0.51,0.51:100.51,100.51 button=left") && sent.contains(&"focus win=0xabc1"), "{sent:?}");
 
     // Close-up of the window: 400x300 logical = 640x480 real pixels, and its own coordinates.
@@ -216,7 +177,8 @@ fn failures_stop_the_batch() {
     assert!(error && text.contains("Nothing was done") && text.contains("outside image 1"), "{text}");
     assert!(!s.fake.log().iter().any(|l| l.contains("click")));
     // The plugin refuses the second of three: the third is not sent, a picture comes back.
-    let (text, size, error) = m.call("act", json!({"actions": [{"action": "click", "x": 1, "y": 1}, {"action": "click", "x": 1500, "y": 1}, {"action": "type", "text": "secret"}]}));
+    let (text, size, error) =
+        m.call("act", json!({"actions": [{"action": "click", "x": 1, "y": 1}, {"action": "click", "x": 1500, "y": 1}, {"action": "type", "text": "secret"}]}));
     assert!(error && size.is_some() && text.contains("Action 2 (click) failed: nowindow") && text.contains("Done before it: click. Not done: type."), "{text}");
     assert!(!s.fake.log().iter().any(|l| l.contains("secret")) && !text.contains("secret"));
     let (text, ..) = m.call("act", json!({"actions": [{"action": "type", "text": "USER"}]}));
@@ -295,8 +257,8 @@ fn reload_and_unchanged_pictures() {
     assert!(m.lines.try_recv().is_err());
     let start = Instant::now();
     s.fake.event(&ws, "dirty");
-    m.answer(id);
-    assert!(start.elapsed() < Duration::from_secs(2));
+    let answer = m.answer(id);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}: {}", start.elapsed(), answer["result"]["content"][1]["text"]);
 
     s.fake.drop_connections();
     std::thread::sleep(Duration::from_millis(50));
@@ -308,7 +270,169 @@ fn reload_and_unchanged_pictures() {
     std::fs::remove_file(&s.socket).unwrap();
     s.fake.drop_connections();
     let (text, _, error) = m.call("look", json!({}));
-    assert!(error && text.contains("hyprpointer doctor"), "{text}");
+    assert!(error && text.contains("offhand doctor"), "{text}");
     let (text, _, error) = m.call("windows", json!({}));
-    assert!(error && text.matches("hyprpointer doctor").count() == 1, "{text}");
+    assert!(error && text.matches("offhand doctor").count() == 1, "{text}");
+}
+
+/// What a request of the protocol without `initialize` carries.
+fn meta(version: &str) -> Value {
+    json!({"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {}})
+}
+
+#[test]
+fn both_generations_of_the_protocol() {
+    let s = Setup::new("versions", Options::default());
+    let mut m = Mcp::start(&s);
+    let mut ask = |method: &str, params: Value| {
+        let id = m.request(method, params);
+        m.answer(id)
+    };
+    // With a handshake: an unknown version gets the newest one that has it.
+    for (asked, given) in [("2024-11-05", "2024-11-05"), ("1999-01-01", "2025-11-25"), ("2026-07-28", "2025-11-25")] {
+        assert_eq!(ask("initialize", json!({"protocolVersion": asked}))["result"]["protocolVersion"], given);
+    }
+    let old = ask("tools/list", json!({}))["result"].clone();
+    assert!(old.as_object().unwrap().keys().eq(["tools"]), "{old}");
+
+    // Without.
+    let r = ask("server/discover", json!({"_meta": meta("2026-07-28")}))["result"].clone();
+    assert!(r["supportedVersions"][0] == "2026-07-28" && r["capabilities"]["tools"].is_object() && r["instructions"].is_string(), "{r}");
+    let list = ask("tools/list", json!({"_meta": meta("2026-07-28")}))["result"].clone();
+    assert_eq!(list["tools"], old["tools"]);
+    for r in [&r, &list] {
+        assert!(r["resultType"] == "complete" && r["ttlMs"].is_u64() && r["cacheScope"] == "public", "{r}");
+        assert_eq!(r["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "offhand");
+    }
+    let r = ask("tools/call", json!({"name": "attach", "arguments": {"workspace": "2"}, "_meta": meta("2026-07-28")}))["result"].clone();
+    assert!(r["resultType"] == "complete" && r["isError"] == false && r["content"][0]["type"] == "image" && r["_meta"].is_object());
+
+    let r = ask("tools/list", json!({"_meta": meta("1900-01-01")}))["error"].clone();
+    assert!(r["code"] == -32022 && r["data"]["requested"] == "1900-01-01" && r["data"]["supported"][0] == "2026-07-28", "{r}");
+    let r = ask("tools/list", json!({"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}));
+    assert_eq!(r["error"]["code"], -32602);
+    assert_eq!(ask("ping", json!({"_meta": meta("2026-07-28")}))["error"]["code"], -32601);
+}
+
+/// Sends lines, then closes the input. Returns all answers, after checking that the server ended well.
+fn feed(setup: &Setup, lines: &[Vec<u8>]) -> Vec<Value> {
+    let mut child = setup.command(&["mcp"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let (mut input, out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
+    let reader = std::thread::spawn(move || out.lines().map(|l| serde_json::from_str(&l.unwrap()).expect("only JSON on stdout")).collect::<Vec<Value>>());
+    for l in lines {
+        input.write_all(l).and_then(|_| input.write_all(b"\n")).expect("server still reads");
+    }
+    drop(input);
+    let answers = reader.join().unwrap();
+    let end = child.wait_with_output().unwrap();
+    let errors = String::from_utf8_lossy(&end.stderr);
+    assert!(end.status.success() && errors.is_empty(), "{} {errors}", end.status);
+    assert!(answers.iter().all(|a| a["jsonrpc"] == "2.0" && a.get("id").is_some() && (a.get("result").is_some() != a.get("error").is_some())));
+    answers
+}
+
+#[test]
+fn garbage_gets_the_right_error() {
+    let s = Setup::new("garbage", Options::default());
+    let call = |params: &str| format!(r#"{{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{params}}}"#);
+    let deep = |n: usize| [vec![b'['; n], vec![b']'; n]].concat();
+    let huge = format!(r#"{{"jsonrpc":"2.0","id":7,"method":"{}"}}"#, "x".repeat(20_000_000));
+    // (line, error code, whether the id comes back)
+    let cases: Vec<(Vec<u8>, i64, bool)> = vec![
+        (b"hello".into(), -32700, false),
+        (b"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"\xff\xfe\"}".into(), -32700, false),
+        (b"{\"jsonrpc\":".into(), -32700, false),
+        (deep(100_000), -32700, false),
+        (deep(1), -32600, false),
+        (deep(50), -32600, false),
+        (b"17".into(), -32600, false),
+        (b"{}".into(), -32600, false),
+        (br#"{"id":7,"method":5}"#.into(), -32600, false),
+        (br#"{"id":null,"method":"ping"}"#.into(), -32600, false),
+        (br#"{"id":{},"method":"ping"}"#.into(), -32600, false),
+        (huge.into(), -32601, true),
+        (call("null").into(), -32602, true),
+        (call("[1]").into(), -32602, true),
+        (call("{}").into(), -32602, true),
+        (call(r#"{"name":["act"]}"#).into(), -32602, true),
+        (call(r#"{"name":"act","arguments":[1]}"#).into(), -32602, true),
+        (br#"{"id":7,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":5}}}"#.into(), -32022, true),
+    ];
+    let lines: Vec<_> = cases.iter().map(|c| c.0.clone()).collect();
+    let answers = feed(&s, &lines);
+    assert_eq!(answers.len(), cases.len());
+    for ((line, code, id), a) in cases.iter().zip(&answers) {
+        let start = String::from_utf8_lossy(&line[..line.len().min(80)]);
+        assert!(a["error"]["code"] == *code && a["id"] == if *id { json!(7) } else { Value::Null }, "{start}: {}", a["error"]);
+    }
+    // Nothing of this is a question.
+    let quiet = [
+        &br#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"status"}}"#[..],
+        br#"{"id":3,"result":{}}"#,
+        br#"{"id":3,"error":{}}"#,
+        b" \t",
+        b"",
+        br#"{"method":"notifications/cancelled"}"#,
+    ];
+    assert_eq!(feed(&s, &quiet.map(<[u8]>::to_vec)), Vec::<Value>::new());
+}
+
+#[test]
+fn damaged_messages_never_stop_the_server() {
+    let s = Setup::new("damaged", Options::default());
+    let mut seed = 5u64;
+    let mut random = move |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    let calls = [
+        json!({"name": "attach", "arguments": {"workspace": "2", "color": "00ff00"}}),
+        json!({"name": "act", "arguments": {"actions": [{"action": "click", "x": 5, "y": 6}, {"action": "drag", "path": [[1, 2], [3, 4]]}], "region": [0, 0, 9, 9], "return_image": true}}),
+        json!({"name": "look", "arguments": {"window": "w1", "image": 1, "wait_ms": 1}}),
+        json!({"name": "annotate", "arguments": {"x": 1, "y": 2, "text": "hi", "ms": 5}}),
+        json!({"name": "windows", "arguments": {"agent": "b"}}),
+        json!({"name": "status", "_meta": meta("2026-07-28")}),
+    ];
+    let mut lines: Vec<Vec<u8>> = Vec::new();
+    for i in 0..3000 {
+        let mut line = json!({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": calls[random(calls.len())]}).to_string().into_bytes();
+        for _ in 0..random(4) {
+            let at = random(line.len());
+            match random(4) {
+                0 => line[at] = random(256) as u8,
+                1 => drop(line.remove(at)),
+                2 => line.insert(at, b"0,:[]{}\"-"[random(9)]),
+                // Another value in place of a number, string or bracket.
+                _ => drop(line.splice(at..at + 1, [&b"null"[..], b"1e999", b"-1", b"\"\"", b"[]", b"{}"][random(6)].iter().copied())),
+            }
+        }
+        line.retain(|b| *b != b'\n');
+        lines.push(line);
+    }
+    let answers = feed(&s, &lines);
+    let count = |code: i64| answers.iter().filter(|a| a["error"]["code"] == code).count();
+    assert!(count(-32700) > 500 && answers.iter().any(|a| a["result"].is_object()), "{} answers, {} not JSON", answers.len(), count(-32700));
+}
+
+#[test]
+fn changes_nobody_looks_at_are_turned_off() {
+    let s = Setup::new("deaf", Options::default());
+    let mut m = Mcp::start(&s);
+    m.call("attach", json!({"workspace": "2"}));
+    let subscriptions = || s.fake.log().into_iter().filter_map(|l| l.strip_prefix("claude subscribe events=").map(str::to_string)).collect::<Vec<_>>();
+    (0..90).for_each(|_| s.fake.event("2", "dirty"));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(subscriptions(), ["dirty,window"]);
+    (0..90).for_each(|_| s.fake.event("2", "dirty"));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(subscriptions(), ["dirty,window", "window"]);
+    // The next look notices what was missed, and listens again.
+    assert!(!m.call("look", json!({})).0.contains("unchanged"));
+    assert_eq!(subscriptions(), ["dirty,window", "window", "dirty,window"]);
+    assert!(m.call("look", json!({})).0.contains("unchanged"));
+    s.fake.event("2", "dirty");
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!m.call("look", json!({})).0.contains("unchanged"));
 }

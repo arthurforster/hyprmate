@@ -229,15 +229,8 @@ impl Link {
         let copy = globals.bind(&qh, 1..=1, ()).map_err(missing(COPY))?;
         let sources = globals.bind(&qh, 1..=1, ()).map_err(missing(SOURCES))?;
         globals.bind::<ExtWorkspaceManagerV1, _, _>(&qh, 1..=1, ()).map_err(missing(WORKSPACES))?;
-        let seen = Seen {
-            synced: 0,
-            workspaces: Vec::new(),
-            announced: Constraints::default(),
-            constraints: None,
-            stopped: false,
-            status: Status::Pending,
-            transform: Transform::Normal,
-        };
+        let seen =
+            Seen { synced: 0, workspaces: Vec::new(), announced: Constraints::default(), constraints: None, stopped: false, status: Status::Pending, transform: Transform::Normal };
         Ok(Link { connection, queue, seen, shm, copy, sources, session: None, buffer: None })
     }
 
@@ -253,7 +246,7 @@ impl Link {
             self.connection.flush().map_err(|e| lost(e.to_string()))?;
             let Some(guard) = self.queue.prepare_read() else { continue };
             let left = deadline.saturating_duration_since(Instant::now());
-            let readable = poll_readable(&[guard.connection_fd()], left).map_err(|e| lost(e.to_string()))?;
+            let readable = poll_readable(&[guard.connection_fd()], Some(left)).map_err(|e| lost(e.to_string()))?;
             if readable {
                 match guard.read() {
                     Ok(_) => {}
@@ -312,7 +305,7 @@ impl Link {
         if self.buffer.as_ref().is_some_and(|b| (b.width, b.height, b.format) == (c.width, c.height, format)) {
             return Ok(());
         }
-        if c.width == 0 || c.height == 0 || c.width > 32_768 || c.height > 32_768 {
+        if c.width == 0 || c.height == 0 || c.width > 16_384 || c.height > 16_384 {
             return Err(Error::Failed(format!("impossible picture size {}x{}", c.width, c.height)).into());
         }
         *picture = None;
@@ -418,21 +411,21 @@ fn to_bgra(px: &mut [u8], format: wl_shm::Format) -> bool {
 
 /// Undoes a buffer transform.
 fn turn(src: &[u8], w: u32, h: u32, t: Transform) -> (u32, u32, Vec<u8>) {
-    use Transform::*;
+    use Transform as T;
     let (w, h) = (w as usize, h as usize);
-    let (ow, oh) = if matches!(t, _90 | _270 | Flipped90 | Flipped270) { (h, w) } else { (w, h) };
+    let (ow, oh) = if matches!(t, T::_90 | T::_270 | T::Flipped90 | T::Flipped270) { (h, w) } else { (w, h) };
     let mut out = vec![0u8; src.len()];
     for y in 0..oh {
         for x in 0..ow {
             // Where the upright pixel (x, y) lies in the buffer.
             let (sx, sy) = match t {
-                _90 => (y, h - 1 - x),
-                _180 => (w - 1 - x, h - 1 - y),
-                _270 => (w - 1 - y, x),
-                Flipped => (w - 1 - x, y),
-                Flipped90 => (y, x),
-                Flipped180 => (x, h - 1 - y),
-                Flipped270 => (w - 1 - y, h - 1 - x),
+                T::_90 => (y, h - 1 - x),
+                T::_180 => (w - 1 - x, h - 1 - y),
+                T::_270 => (w - 1 - y, x),
+                T::Flipped => (w - 1 - x, y),
+                T::Flipped90 => (y, x),
+                T::Flipped180 => (x, h - 1 - y),
+                T::Flipped270 => (w - 1 - y, h - 1 - x),
                 _ => (x, y),
             };
             let (i, o) = ((sy * w + sx) * 4, (y * ow + x) * 4);

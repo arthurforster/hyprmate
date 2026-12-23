@@ -47,7 +47,10 @@ impl fmt::Display for Error {
         match self {
             Error::Unsupported(p) => write!(f, "Hyprland does not offer {p}, version 0.57 or newer is needed"),
             Error::Gone(w) => write!(f, "workspace '{w}' does not exist"),
-            Error::Timeout => write!(f, "Hyprland delivered no picture in time. Either it is overloaded, or the monitor is switched off (DPMS); then nothing can be captured until the user switches it on"),
+            Error::Timeout => write!(
+                f,
+                "Hyprland delivered no picture in time. Either it is overloaded, or the monitor is switched off (DPMS); then nothing can be captured until the user switches it on"
+            ),
             Error::Failed(e) => f.write_str(e),
         }
     }

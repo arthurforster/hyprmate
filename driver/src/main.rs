@@ -1,3 +1,3 @@
 fn main() -> std::process::ExitCode {
-    hyprpointer::cli::run(std::env::args().skip(1).collect())
+    offhand::cli::run(std::env::args().skip(1).collect())
 }

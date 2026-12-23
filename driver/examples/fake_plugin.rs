@@ -5,7 +5,7 @@
 #[path = "../tests/common/fake.rs"]
 mod fake;
 
-use hyprpointer::instance::Instance;
+use offhand::instance::Instance;
 use std::sync::Arc;
 use std::time::Duration;
 

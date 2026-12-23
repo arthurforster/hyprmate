@@ -229,5 +229,4 @@ Sicherheitsprobleme bitte so melden, wie es in [SECURITY.md](SECURITY.md) steht.
 Auf Englisch: [Protokoll](docs/protocol.md) · [Testen](docs/testing.md) · [Mitmachen](CONTRIBUTING.md) ·
 [Änderungen](CHANGELOG.md)
 
-Lizenz: [MIT](LICENSE). Das Programm nutzt `jpeg-encoder`, das zum Teil auf der Arbeit der Independent
-JPEG Group beruht.
+Lizenz: [MIT](LICENSE).

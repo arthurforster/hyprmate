@@ -24,9 +24,9 @@ mod on {
         data: Vec<u8>,
     }
 
-    /// `HYPRPOINTER_SYNTHETIC=WIDTHxHEIGHT`
+    /// `OFFHAND_SYNTHETIC=WIDTHxHEIGHT`
     pub fn from_env(_: &Target) -> Option<Box<dyn FrameSource>> {
-        let size = std::env::var("HYPRPOINTER_SYNTHETIC").ok()?;
+        let size = std::env::var("OFFHAND_SYNTHETIC").ok()?;
         let (w, h) = size.split_once('x')?;
         Some(Box::new(Synthetic { width: w.parse().ok()?, height: h.parse().ok()?, count: 0, data: Vec::new() }))
     }

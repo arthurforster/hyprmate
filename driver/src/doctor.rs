@@ -1,4 +1,4 @@
-//! `hyprpointer doctor`: what is missing, and how to fix it.
+//! `offhand doctor`: what is missing, and how to fix it.
 
 use crate::capture;
 use crate::instance::Instance;
@@ -26,22 +26,32 @@ pub fn run() -> bool {
     report(true, &format!("Hyprland is running (instance {}, {})", instance.signature, instance.wayland_display()), "");
     let version = instance.ask_json("version").map(|v| v["version"].as_str().or(v["tag"].as_str()).unwrap_or("unknown").trim_start_matches('v').to_string());
     match &version {
-        Ok(v) => report(v == PLUGIN_BUILT_FOR, &format!("Hyprland version {v} (hyprpointer is made for {PLUGIN_BUILT_FOR})"), "after a Hyprland update, update and rebuild the hyprpointer plugin; plugins only work with the exact version they were built for"),
+        Ok(v) => report(
+            v == PLUGIN_BUILT_FOR,
+            &format!("Hyprland version {v} (offhand is made for {PLUGIN_BUILT_FOR})"),
+            "after a Hyprland update, update and rebuild the offhand plugin; plugins only work with the exact version they were built for",
+        ),
         Err(e) => report(false, e, "restart Hyprland if it hangs"),
     }
 
     let socket = instance.plugin_socket();
-    let listed = instance.ask("plugin list").unwrap_or_default().contains("hyprpointer");
+    let listed = instance.ask("plugin list").unwrap_or_default().contains("offhand");
     let answer = Client::connect(&socket, Box::new(|_, _| {})).and_then(|c| c.call("status", &[], Duration::from_secs(5)));
     match answer {
         Ok(r) => {
             report(true, &format!("plugin answers, {} agent(s) connected", r.rows.len()), "");
             if r.fields.flag("stopped") {
-                report(false, "agents are stopped", "`hyprpointer resume` lets them work again");
+                report(false, "agents are stopped", "`offhand resume` lets them work again");
             }
         }
-        Err(e) if listed => report(false, &format!("the plugin is loaded but does not answer: {e}"), "unload and load the plugin again, and look for 'hyprpointer' in `hyprctl rollinglog`"),
-        Err(_) => report(false, "the hyprpointer plugin is not loaded", "`hyprctl plugin load /path/to/hyprpointer.so`, and load it in your Hyprland config so that it is there after the next login"),
+        Err(e) if listed => {
+            report(false, &format!("the plugin is loaded but does not answer: {e}"), "unload and load the plugin again, and look for 'offhand' in `hyprctl rollinglog`")
+        }
+        Err(_) => report(
+            false,
+            "the offhand plugin is not loaded",
+            "`hyprctl plugin load /path/to/offhand.so`, and load it in your Hyprland config so that it is there after the next login",
+        ),
     }
 
     match capture::missing_protocols(&instance) {

@@ -1,4 +1,4 @@
-//! hyprpointer driver: everything outside the compositor plugin.
+//! offhand driver: everything outside the compositor plugin.
 //!
 //! * [`plugin`]  client of the plugin's control socket (docs/protocol.md)
 //! * [`capture`] pictures of a workspace, also of one that is not shown
@@ -11,13 +11,26 @@ pub mod capture;
 pub mod cli;
 pub mod doctor;
 pub mod instance;
+mod jpeg;
 pub mod mcp;
 pub mod picture;
 pub mod plugin;
 pub mod proto;
 pub mod pump;
 pub mod record;
+mod scale;
 pub mod shm;
 pub mod sprite;
 pub mod tools;
 pub mod view;
+
+/// Numbers for randomised tests, the same ones in every run.
+#[cfg(test)]
+fn random(mut seed: u64) -> impl FnMut(u64) -> u64 {
+    move |below| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % below
+    }
+}

@@ -4,13 +4,16 @@
 //! Special inputs: clicks right of x=1000 hit no window; typing "SLOW" runs until cancelled;
 //! typing "USER" reports that the human was there; spawning "nothing" opens no window.
 
-use hyprpointer::proto::{Fields, encode};
+use offhand::proto::{Fields, encode};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
+
+/// Gets the workspace and the command.
+type Spawn = dyn Fn(&str, &str) + Send + Sync;
 
 #[derive(Clone)]
 pub struct Options {
@@ -19,7 +22,7 @@ pub struct Options {
     pub height: f64,
     pub scale: f64,
     /// Really start programs with this function.
-    pub spawn: Option<Arc<dyn Fn(&str, &str) + Send + Sync>>,
+    pub spawn: Option<Arc<Spawn>>,
 }
 
 impl Default for Options {
@@ -33,6 +36,7 @@ struct Peer {
     name: Mutex<String>,
     ws: Mutex<Option<String>>,
     watching: Mutex<Option<String>>,
+    events: Mutex<String>,
     queue: Mutex<VecDeque<(String, String, Fields)>>,
     ready: Condvar,
     cancelled: Mutex<u64>,
@@ -77,7 +81,8 @@ impl Fake {
     #[allow(dead_code)]
     pub fn event(&self, ws: &str, line: &str) {
         let peers = self.world.lock().unwrap().peers.clone();
-        for p in peers {
+        let name = line.split(' ').next().unwrap();
+        for p in peers.iter().filter(|p| ["user", "geometry"].contains(&name) || p.events.lock().unwrap().split(',').any(|e| e == name)) {
             let mine = |s: &Mutex<Option<String>>| s.lock().unwrap().as_deref() == Some(ws);
             if mine(&p.ws) || mine(&p.watching) {
                 p.write(&format!("* {line}\n"));
@@ -99,6 +104,7 @@ impl Fake {
             name: Mutex::default(),
             ws: Mutex::default(),
             watching: Mutex::default(),
+            events: Mutex::default(),
             queue: Mutex::default(),
             ready: Condvar::new(),
             cancelled: Mutex::default(),
@@ -126,6 +132,10 @@ impl Fake {
                         }
                         p.write(if stop { "* stopped\n" } else { "* resumed\n" });
                     }
+                    peer.write(&format!("{id} ok\n"));
+                }
+                "subscribe" => {
+                    *peer.events.lock().unwrap() = fields.str("events").to_string();
                     peer.write(&format!("{id} ok\n"));
                 }
                 "cancel" => {
@@ -184,6 +194,7 @@ impl Fake {
             }
             "watch" => {
                 *peer.watching.lock().unwrap() = Some(f.str("ws").to_string());
+                *peer.events.lock().unwrap() = "dirty,cursor,window".into();
                 return Ok(String::new());
             }
             "hello" => {
@@ -205,7 +216,7 @@ impl Fake {
             return Ok(self.geometry(&ws));
         }
         let Some(ws) = peer.ws.lock().unwrap().clone() else { return Err(("noclaim", "")) };
-        if self.world.lock().unwrap().stopped && !matches!(command, "windows" | "info" | "release" | "subscribe") {
+        if self.world.lock().unwrap().stopped && !matches!(command, "windows" | "info" | "release") {
             return Err(("stopped", "the human pressed stop"));
         }
         match command {
@@ -218,7 +229,11 @@ impl Fake {
                 let list = self.world.lock().unwrap().windows.get(&ws).cloned().unwrap_or_default();
                 let mut rows = String::new();
                 for (i, (addr, title)) in list.iter().rev().enumerate() {
-                    rows += &format!("{id} + addr=0x{addr:x} class=fake title={} x=100 y=50 w=400 h=300 floating=0 fullscreen=0 xwayland=0 pid=1 focused={}\n", encode(title), (i == 0) as u8);
+                    rows += &format!(
+                        "{id} + addr=0x{addr:x} class=fake title={} x=100 y=50 w=400 h=300 floating=0 fullscreen=0 xwayland=0 pid=1 focused={}\n",
+                        encode(title),
+                        (i == 0) as u8
+                    );
                 }
                 peer.write(&rows);
                 Ok(String::new())
@@ -269,7 +284,7 @@ impl Fake {
                 std::thread::sleep(Duration::from_millis(min));
                 Ok(format!("settled=1 waited={min}"))
             }
-            "key" | "drag" | "focus" | "close" | "mark" | "subscribe" => Ok(String::new()),
+            "key" | "drag" | "focus" | "close" | "mark" => Ok(String::new()),
             _ => Err(("proto", "unknown command")),
         }
     }

@@ -20,7 +20,10 @@ pub enum Error {
     /// Failed before anything was sent; the text says it all.
     NotSent(String),
     /// The plugin refused: protocol code and message.
-    Refused { code: String, msg: String },
+    Refused {
+        code: String,
+        msg: String,
+    },
 }
 
 impl Error {
@@ -35,7 +38,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::Unreachable(e) => write!(f, "the hyprpointer plugin is not reachable ({e}). Run `hyprpointer doctor` in a terminal, it says what to fix."),
+            Error::Unreachable(e) => write!(f, "the offhand plugin is not reachable ({e}). Run `offhand doctor` in a terminal, it says what to fix."),
             Error::Closed => write!(f, "the plugin closed the connection (reloaded or Hyprland stopped)"),
             Error::Timeout(c) => write!(f, "the plugin did not answer '{c}' in time"),
             Error::NotSent(e) => f.write_str(e),
@@ -114,7 +117,13 @@ impl Client {
         let (tx, rx) = mpsc::sync_channel(1);
         self.pending.lock().unwrap().as_mut().ok_or(Error::Closed)?.insert(id, Slot { rows: Vec::new(), tx });
         let line = proto::request(id, command, args);
-        self.writer.lock().unwrap().write_all(line.as_bytes()).map_err(|_| Error::Closed)?;
+        let mut writer = self.writer.lock().unwrap();
+        if writer.write_all(line.as_bytes()).is_err() {
+            // The reader thread may not have noticed yet, and half a line may be on its way.
+            let _ = writer.shutdown(std::net::Shutdown::Both);
+            *self.pending.lock().unwrap() = None;
+            return Err(Error::Closed);
+        }
         Ok(Ticket { rx, command: command.to_string() })
     }
 
@@ -157,5 +166,25 @@ fn read_messages(stream: UnixStream, pending: &Pending, on_event: &EventHandler)
             Some(Message::Err(id, code, msg)) => finish(id, Err(Error::Refused { code, msg })),
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn a_failed_write_closes_the_connection() {
+        let path = std::env::temp_dir().join(format!("offhand-plugin-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        for _ in 0..200 {
+            let client = Client::connect(&path, Box::new(|_, _| {})).unwrap();
+            drop(listener.accept().unwrap());
+            assert_eq!(client.call("windows", &[], Duration::from_secs(5)).unwrap_err(), Error::Closed);
+            assert!(!client.is_open());
+        }
+        std::fs::remove_file(&path).unwrap();
     }
 }

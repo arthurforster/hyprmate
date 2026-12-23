@@ -1,4 +1,4 @@
-//! `hyprpointer view`: a live window of a workspace. It only watches.
+//! `offhand view`: a live window of a workspace. It only watches.
 //!
 //! One thread captures and scales, the other draws. The next picture is taken only after the
 //! last one was shown, so a hidden viewer costs nothing.
@@ -13,7 +13,6 @@ use std::io::{Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
 use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{
     wl_buffer::{self, WlBuffer},
@@ -121,7 +120,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
     }
     let xdg = shell.get_xdg_surface(&surface, &qh, ());
     let toplevel = xdg.get_toplevel(&qh, ());
-    toplevel.set_app_id("hyprpointer".into());
+    toplevel.set_app_id("offhand".into());
     toplevel.set_min_size(160, 90);
     surface.commit();
     let mut ui = Ui {
@@ -196,7 +195,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
             break Err(format!("the connection to Hyprland broke: {e}"));
         }
         let Some(guard) = queue.prepare_read() else { continue };
-        match poll_readable(&[guard.connection_fd(), ring.as_fd()], Duration::from_secs(5)) {
+        match poll_readable(&[guard.connection_fd(), ring.as_fd()], None) {
             Ok(_) => {}
             Err(e) => break Err(e.to_string()),
         }
@@ -228,7 +227,7 @@ fn capture_loop(mut feed: Feed, slot: &(Mutex<Slot>, Condvar), bell: &UnixStream
             s.window
         };
         // A new window size needs no new capture, only another scaling.
-        let result = if window != scaled_for && feed.frame().is_some() { Ok(true) } else { feed.next() };
+        let result = if window != scaled_for && feed.frame().is_some() { Ok(true) } else { feed.next_frame() };
         let window = slot.0.lock().unwrap().window;
         let mut s = match (&result, feed.frame()) {
             (Ok(true), Some(f)) => {
@@ -256,7 +255,7 @@ fn capture_loop(mut feed: Feed, slot: &(Mutex<Slot>, Condvar), bell: &UnixStream
 impl Ui {
     /// Window size in physical pixels.
     fn physical(&self) -> (u32, u32) {
-        let px = |v: u32| ((v * self.scale + 60) / 120).max(1);
+        let px = |v: u32| ((v * self.scale + 60) / 120).clamp(1, 16_384);
         (px(self.logical.0), px(self.logical.1))
     }
 

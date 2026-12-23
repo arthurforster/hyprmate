@@ -24,7 +24,8 @@ pub struct Cursor {
 
 #[derive(Default)]
 struct State {
-    dirty: u64,
+    /// Something is new since the last picture was taken.
+    changed: bool,
     poked: bool,
     stop: bool,
     /// Logical position, as the plugin sent it.
@@ -37,16 +38,21 @@ struct State {
 #[derive(Default)]
 pub struct Board {
     state: Mutex<State>,
-    changed: Condvar,
+    /// Rings when a waiting [`Feed::next_frame`] has something to do.
+    bell: Condvar,
 }
 
 impl Board {
     fn update(&self, f: impl FnOnce(&mut State)) {
-        f(&mut self.state.lock().unwrap());
-        self.changed.notify_all();
+        let mut s = self.state.lock().unwrap();
+        let before = (s.changed, s.poked, s.stop);
+        f(&mut s);
+        if before != (s.changed, s.poked, s.stop) {
+            self.bell.notify_all();
+        }
     }
 
-    /// Makes a waiting [`Feed::next`] return.
+    /// Makes a waiting [`Feed::next_frame`] return.
     pub fn poke(&self) {
         self.update(|s| s.poked = true);
     }
@@ -66,16 +72,21 @@ impl Board {
         Some(Cursor { x: c.x / w, y: c.y / h, ..c.clone() })
     }
 
-    fn wait(&self, time: Duration, until: impl Fn(&State) -> bool) {
+    /// Waits at most `time`, or as long as it takes.
+    fn wait(&self, time: Option<Duration>, until: impl Fn(&State) -> bool) {
         let guard = self.state.lock().unwrap();
-        drop(self.changed.wait_timeout_while(guard, time, |s| !until(s) && !s.stop));
+        let more = |s: &mut State| !until(s) && !s.stop;
+        match time {
+            Some(t) => drop(self.bell.wait_timeout_while(guard, t, more)),
+            None => drop(self.bell.wait_while(guard, more)),
+        }
     }
 
     fn on_event(&self, event: &str, f: &Fields) {
         self.update(|s| match event {
-            "dirty" | "window" => s.dirty += 1,
+            "dirty" | "window" => s.changed = true,
             "geometry" => {
-                s.dirty += 1;
+                s.changed = true;
                 if let (Some(w), Some(h)) = (f.num("w"), f.num("h")) {
                     s.size = (w, h);
                 }
@@ -88,7 +99,7 @@ impl Board {
             }
             CLOSED => {
                 s.cursor = None;
-                s.dirty += 1;
+                s.changed = true;
             }
             _ => {}
         });
@@ -114,25 +125,25 @@ pub struct Feed {
     watch: Option<Client>,
     retry_watch: Instant,
     not_before: Instant,
-    seen: Option<u64>,
     frame_size: (u32, u32),
 }
 
 impl Feed {
     pub fn new(instance: Instance, selector: &str, mode: Mode, fps: f64, on_cursor: OnCursor) -> Self {
         let now = Instant::now();
+        let board = Arc::new(Board::default());
+        board.update(|s| s.changed = true);
         Feed {
             instance,
             selector: selector.to_string(),
             mode,
             interval: Duration::from_secs_f64(1.0 / fps.clamp(0.1, 240.0)),
-            board: Arc::default(),
+            board,
             on_cursor,
             source: None,
             watch: None,
             retry_watch: now,
             not_before: now,
-            seen: None,
             frame_size: (0, 0),
         }
     }
@@ -146,38 +157,33 @@ impl Feed {
     }
 
     /// Waits for the next picture. `Ok(false)` if there is none yet: poked, stopped, or nothing changed.
-    pub fn next(&mut self) -> Result<bool, String> {
+    pub fn next_frame(&mut self) -> Result<bool, String> {
         self.connect_watch();
-        let seen = self.seen;
+        // A plugin that goes away counts as a change, so this cannot sleep for ever.
         let watching = self.has_plugin();
-        if seen.is_some() {
-            self.board.wait(if watching { RETRY } else { POLL_WITHOUT_PLUGIN }, |s| s.poked || (watching && seen != Some(s.dirty)));
-        }
+        self.board.wait((!watching).then_some(POLL_WITHOUT_PLUGIN), |s| s.poked || s.changed);
         {
             let mut s = self.board.state.lock().unwrap();
-            if std::mem::take(&mut s.poked) || s.stop || (watching && seen == Some(s.dirty)) {
+            if std::mem::take(&mut s.poked) || s.stop || (watching && !s.changed) {
                 return Ok(false);
             }
         }
         // Changes during this pause end up in the same picture.
         let pause = self.not_before.saturating_duration_since(Instant::now());
-        self.board.wait(pause, |_| false);
+        self.board.wait(Some(pause), |_| false);
         if self.board.stopped() {
             return Ok(false);
         }
-        let dirty = self.board.state.lock().unwrap().dirty;
+        self.board.update(|s| s.changed = false);
         self.not_before = Instant::now() + self.interval;
         let result = self.grab();
-        match &result {
-            Ok(()) => self.seen = Some(dirty),
-            Err(e) => {
-                // A slow or switched-off monitor needs no new session.
-                if *e != capture::Error::Timeout {
-                    self.source = None;
-                }
-                self.seen = None;
-                self.not_before = Instant::now() + Duration::from_millis(500);
+        if let Err(e) = &result {
+            // A slow or switched-off monitor needs no new session.
+            if *e != capture::Error::Timeout {
+                self.source = None;
             }
+            self.board.update(|s| s.changed = true);
+            self.not_before = Instant::now() + Duration::from_millis(500);
         }
         result.map(|_| true).map_err(|e| e.to_string())
     }

@@ -136,4 +136,22 @@ mod tests {
         assert_eq!(request(7, "type", &[("text", "a b".into())]), "7 type text=a%20b\n");
         assert_eq!((coord(3.0), coord(2.50), coord(-0.126)), ("3".into(), "2.5".into(), "-0.13".into()));
     }
+
+    #[test]
+    fn any_text_survives_and_garbage_does_not_panic() {
+        let mut random = crate::random(1);
+        for _ in 0..20_000 {
+            let bytes: Vec<u8> = (0..random(40)).map(|_| if random(3) == 0 { b"%=+* \t\r\n0a"[random(10) as usize] } else { random(256) as u8 }).collect();
+            let text = String::from_utf8_lossy(&bytes);
+            assert_eq!(decode(&encode(&text)), text);
+            decode(&text);
+            for start in ["", "* ", "7 ok ", "7 + ", "7 err "] {
+                Message::parse(&format!("{start}{text}"));
+            }
+            let line = request(3, "ok", &[("a", text.to_string()), ("b", "x".into())]);
+            assert_eq!(line.matches('\n').count(), 1);
+            let Some(Message::Ok(3, f)) = Message::parse(&line) else { panic!("{line}") };
+            assert_eq!((f.str("a"), f.str("b")), (&*text, "x"));
+        }
+    }
 }

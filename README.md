@@ -223,5 +223,4 @@ Report security problems as described in [SECURITY.md](SECURITY.md).
 [Protocol](docs/protocol.md) · [Testing](docs/testing.md) · [Contributing](CONTRIBUTING.md) ·
 [Changelog](CHANGELOG.md)
 
-License: [MIT](LICENSE). The driver uses `jpeg-encoder`, which is based in part on the work of the
-Independent JPEG Group.
+License: [MIT](LICENSE).

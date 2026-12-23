@@ -1,4 +1,4 @@
-//! `hyprpointer record`: raw frames to ffmpeg at a constant rate, with the agent's pointer.
+//! `offhand record`: raw frames to ffmpeg at a constant rate, with the agent's pointer.
 
 use crate::capture::Mode;
 use crate::instance::Instance;
@@ -10,7 +10,7 @@ use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 pub struct Options {
@@ -45,7 +45,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
         libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
         libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
     }
-    let latest = Arc::new(Mutex::new(Latest::default()));
+    let latest = Arc::new((Mutex::new(Latest::default()), Condvar::new()));
     let mut feed = Feed::new(instance, &o.workspace, o.mode, o.fps as f64, Arc::new(|| {}));
     let board = feed.board.clone();
     let slot = latest.clone();
@@ -53,32 +53,30 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
         let mut scaler = Scaler::new();
         let mut pixels = Vec::new();
         while !feed.board.stopped() {
-            let result = feed.next();
+            let result = feed.next_frame();
             if let (Ok(true), Some(f)) = (&result, feed.frame()) {
                 // Keep the size of the first frame, the video cannot change it.
-                let size = Some(slot.lock().unwrap().size).filter(|s| s.0 > 0).unwrap_or((f.width & !1, f.height & !1));
+                let size = Some(slot.0.lock().unwrap().size).filter(|s| s.0 > 0).unwrap_or((f.width & !1, f.height & !1));
                 pixels.resize(size.0 as usize * size.1 as usize * 4, 0);
                 scaler.scale(&f, Crop::full(&f), size.0, size.1, &mut pixels);
-                let mut s = slot.lock().unwrap();
+                let mut s = slot.0.lock().unwrap();
                 (s.size, s.error) = (size, None);
                 s.count += 1;
                 std::mem::swap(&mut s.pixels, &mut pixels);
+                slot.1.notify_all();
             } else if let Err(e) = result {
-                slot.lock().unwrap().error = Some(e);
+                slot.0.lock().unwrap().error = Some(e);
+                slot.1.notify_all();
             }
         }
     });
 
-    let (width, height) = loop {
-        let s = latest.lock().unwrap();
-        if s.count > 0 {
-            break s.size;
+    let (width, height) = {
+        let s = latest.1.wait_while(latest.0.lock().unwrap(), |s| s.count == 0 && s.error.is_none()).unwrap();
+        match &s.error {
+            Some(e) => return Err(e.clone()),
+            None => s.size,
         }
-        if let Some(e) = &s.error {
-            return Err(e.clone());
-        }
-        drop(s);
-        std::thread::sleep(Duration::from_millis(5));
     };
     let mut ffmpeg = Command::new("ffmpeg");
     ffmpeg.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0"]);
@@ -100,7 +98,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
         std::thread::sleep(due.saturating_duration_since(Instant::now()));
         let cursor = board.cursor();
         {
-            let s = latest.lock().unwrap();
+            let s = latest.0.lock().unwrap();
             if drawn != (s.count, cursor.clone()) {
                 picture.clone_from(&s.pixels);
                 drawn = (s.count, cursor);
@@ -124,6 +122,6 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
     if broken || !status.success() {
         return Err(format!("ffmpeg failed ({status})"));
     }
-    eprintln!("{}: {:.1} s, {written} frames, {} of them new pictures", o.output.display(), written as f64 / o.fps as f64, latest.lock().unwrap().count);
+    eprintln!("{}: {:.1} s, {written} frames, {} of them new pictures", o.output.display(), written as f64 / o.fps as f64, latest.0.lock().unwrap().count);
     Ok(())
 }

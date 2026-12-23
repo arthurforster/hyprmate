@@ -1,17 +1,22 @@
 //! Crop, scale and encode frames. All pixels here are 4 bytes in B, G, R, A order.
 //!
-//! The work is cut into horizontal strips, one thread each, and every strip runs through all
-//! stages while it is still in the CPU cache. JPEG strips are joined with restart markers.
+//! The work is cut into bands of rows. A thread takes one band after the other and brings it through
+//! all stages while it is still in the CPU cache.
 
-use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer, images::Image, images::ImageRef};
-use jpeg_encoder::{ColorType, Encoder as Jpeg, SamplingFactor};
+use crate::jpeg::Jpeg;
+use crate::scale::{self, Axis};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, Mutex};
 
 /// Shown where a workspace has no window (captures are transparent there).
 pub const BACKGROUND: [u8; 3] = [0x24, 0x20, 0x20];
 
-/// Below this many source pixels per strip another thread does not pay off.
-const STRIP_PIXELS: usize = 150_000;
+/// Rows per band, a multiple of the 16 rows that JPEG codes at once.
+const BAND: usize = 64;
+/// Below this many source pixels another thread does not pay off.
+const THREAD_PIXELS: usize = 150_000;
 const MAX_THREADS: usize = 4;
+static CPUS: LazyLock<usize> = LazyLock::new(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
 
 /// A captured frame: tightly packed rows, premultiplied alpha.
 #[derive(Clone, Copy)]
@@ -71,9 +76,12 @@ pub struct EncodeOptions {
     pub quality: u8,
     /// Full colour resolution, for close-ups with small coloured text.
     pub fine: bool,
-    /// Try PNG when the picture is so flat that PNG is probably smaller.
+    /// Use PNG when the picture is so flat that PNG is smaller.
     pub try_png: bool,
 }
+
+/// Restart intervals are counted in 16 bits, so JPEG in bands ends here.
+const MAX_EDGE: u32 = 30_000;
 
 /// Largest size with the aspect ratio of `w` x `h` whose long edge is at most `max_edge`. Never enlarges.
 pub fn fit(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
@@ -87,8 +95,18 @@ pub fn fit(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
 
 #[derive(Default)]
 pub struct Scaler {
-    workers: Vec<Resizer>,
-    pixels: Vec<u8>,
+    x: Axis,
+    y: Axis,
+    workers: Vec<Worker>,
+    /// One coded piece of the picture per band.
+    parts: Vec<Vec<u8>>,
+}
+
+/// Buffers of one thread.
+#[derive(Default)]
+struct Worker {
+    row: Vec<i16>,
+    band: Vec<u8>,
 }
 
 impl Scaler {
@@ -98,92 +116,132 @@ impl Scaler {
 
     /// Scales `crop` of `frame` to `w` x `h` opaque pixels in `out`.
     pub fn scale(&mut self, frame: &FrameRef, crop: Crop, w: u32, h: u32, out: &mut [u8]) {
-        let strips = split(crop.w as usize * crop.h as usize, h, 1);
-        self.workers.resize_with(self.workers.len().max(strips.len()), Resizer::new);
-        run_strips(&strips, w, out, &mut self.workers, |&(y0, y1), px, worker| scale_strip(worker, frame, crop, (w, h), (y0, y1), px));
+        let (cut, workers, _) = self.prepare(frame, crop, w, h);
+        let bands = out.chunks_mut(BAND * w as usize * 4).enumerate();
+        share(workers, bands, |(i, px), worker| _ = cut.band(i * BAND, &mut worker.row, px, None));
     }
 
     pub fn encode(&mut self, frame: &FrameRef, crop: Crop, o: &EncodeOptions) -> Result<Encoded, String> {
         let (w, h) = fit(crop.w, crop.h, o.max_edge);
-        if w == 0 || h == 0 || w > 65_535 || h > 65_535 {
+        if w == 0 || h == 0 || w > MAX_EDGE || h > MAX_EDGE {
             return Err(format!("cannot encode a picture of {w}x{h}"));
         }
-        let strips = split(crop.w as usize * crop.h as usize, h, 16);
-        self.workers.resize_with(self.workers.len().max(strips.len()), Resizer::new);
-        let mut pixels = std::mem::take(&mut self.pixels);
-        pixels.resize(w as usize * h as usize * 4, 0);
-        let strip_h = strips[0].1;
-        let parts = run_strips(&strips, w, &mut pixels, &mut self.workers, |&(y0, y1), px, worker| {
-            scale_strip(worker, frame, crop, (w, h), (y0, y1), px);
-            let flat = if o.try_png { flat_pixels(px, w as usize) } else { 0 };
-            (jpeg_strip(px, w, y1 - y0, strip_h, strips.len() > 1, o), flat)
+        let jpeg = Jpeg::new(o.quality, o.fine);
+        let (cut, workers, parts) = self.prepare(frame, crop, w, h);
+        let row = w as usize * 4;
+        let changes = AtomicUsize::new(0);
+        share(workers, parts.iter_mut().enumerate(), |(i, part), Worker { row: scratch, band }| {
+            band.resize(BAND.min(h as usize - i * BAND) * row, 0);
+            part.clear();
+            changes.fetch_add(cut.band(i * BAND, scratch, band, Some((&jpeg, part))), Ordering::Relaxed);
         });
-        let flat: usize = parts.iter().map(|p| p.1).sum();
-        let mut result = join_jpeg(parts.into_iter().map(|p| p.0).collect::<Result<_, _>>()?, h).map(|data| (data, "image/jpeg"));
-        // Text on a flat background: PNG is lossless there, and small.
-        if o.try_png && flat * 100 >= w as usize * h as usize * 96 {
-            let png = png(&pixels, w, h, png::Compression::Fast)?;
-            if result.as_ref().map_or(true, |(j, _)| png.len() < j.len()) {
-                result = Ok((png, "image/png"));
+
+        let mut data = jpeg.header(w as u16, h as u16, BAND as u32);
+        data.reserve_exact(parts.iter().map(|p| p.len() + 2).sum());
+        for (i, part) in parts.iter().enumerate() {
+            data.extend_from_slice(part);
+            // The bands are divided by restart markers, numbered 0 to 7; the last one ends the file.
+            data.extend_from_slice(&[0xFF, if i + 1 == parts.len() { 0xD9 } else { 0xD0 + (i % 8) as u8 }]);
+        }
+        let mut out = Encoded { data, mime: "image/jpeg", width: w, height: h };
+        // Flat pictures with sharp edges: lossless is smaller. The estimate is good to about 20 %.
+        if o.try_png && changes.into_inner() * 3 + w as usize * h as usize / 100 < out.data.len() {
+            let mut px = vec![0; row * h as usize];
+            self.scale(frame, crop, w, h, &mut px);
+            let png = png(&px, w, h, png::Compression::Fast)?;
+            if png.len() < out.data.len() {
+                (out.data, out.mime) = (png, "image/png");
             }
         }
-        self.pixels = pixels;
-        result.map(|(data, mime)| Encoded { data, mime, width: w, height: h })
+        Ok(out)
+    }
+
+    fn prepare<'a>(&'a mut self, frame: &FrameRef<'a>, crop: Crop, w: u32, h: u32) -> (Cut<'a>, &'a mut [Worker], &'a mut [Vec<u8>]) {
+        self.x.fit(crop.w, w);
+        self.y.fit(crop.h, h);
+        let threads = (crop.w as usize * crop.h as usize / THREAD_PIXELS).clamp(1, MAX_THREADS.min(*CPUS));
+        self.workers.resize_with(self.workers.len().max(threads), Worker::default);
+        self.parts.resize_with((h as usize).div_ceil(BAND), Vec::new);
+        (Cut { frame: *frame, crop, x: &self.x, y: &self.y }, &mut self.workers[..threads], &mut self.parts)
     }
 }
 
-/// Cuts `h` output rows into strips whose heights are multiples of `step` (except the last).
-fn split(source_pixels: usize, h: u32, step: u32) -> Vec<(u32, u32)> {
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()).min(MAX_THREADS);
-    let n = (source_pixels / STRIP_PIXELS).clamp(1, cpus) as u32;
-    let each = h.div_ceil(n).div_ceil(step).max(1) * step;
-    (0..h.max(1)).step_by(each as usize).map(|y| (y, (y + each).min(h.max(1)))).collect()
-}
-
-fn run_strips<R: Send>(strips: &[(u32, u32)], w: u32, mut out: &mut [u8], workers: &mut [Resizer], f: impl Fn(&(u32, u32), &mut [u8], &mut Resizer) -> R + Sync) -> Vec<R> {
-    let f = &f;
+/// Runs `work` for all jobs on as many threads as there are workers, the calling one included.
+fn share<T>(workers: &mut [Worker], jobs: impl Iterator<Item = T> + Send, work: impl Fn(T, &mut Worker) + Sync) {
+    let jobs = Mutex::new(jobs);
+    let run = |worker: &mut Worker| {
+        let next = || jobs.lock().unwrap().next();
+        while let Some(job) = next() {
+            work(job, worker);
+        }
+    };
+    let (mine, others) = workers.split_first_mut().expect("at least one");
     std::thread::scope(|scope| {
-        let mut jobs = Vec::new();
-        let mut last = None;
-        for (i, (strip, worker)) in strips.iter().zip(workers).enumerate() {
-            let (mine, rest) = std::mem::take(&mut out).split_at_mut((strip.1 - strip.0) as usize * w as usize * 4);
-            out = rest;
-            // The calling thread takes the last strip itself.
-            if i + 1 == strips.len() {
-                last = Some(f(strip, mine, worker));
-            } else {
-                jobs.push(scope.spawn(move || f(strip, mine, worker)));
-            }
+        for w in others {
+            scope.spawn(|| run(w));
         }
-        jobs.into_iter().map(|j| j.join().expect("picture worker")).chain(last).collect()
-    })
+        run(mine);
+    });
 }
 
-fn scale_strip(worker: &mut Resizer, frame: &FrameRef, crop: Crop, (w, h): (u32, u32), (y0, y1): (u32, u32), px: &mut [u8]) {
-    let stride = frame.width as usize * 4;
-    if (crop.w, crop.h) == (w, h) {
-        for (i, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
-            let at = (crop.y + y0) as usize * stride + i * stride + crop.x as usize * 4;
-            row.copy_from_slice(&frame.data[at..at + w as usize * 4]);
+/// A part of a frame on its way to another size.
+struct Cut<'a> {
+    frame: FrameRef<'a>,
+    crop: Crop,
+    x: &'a Axis,
+    y: &'a Axis,
+}
+
+impl Cut<'_> {
+    /// Fills `px` with finished rows from `top` on and appends their JPEG code if wanted. Returns how
+    /// many pixels differ from their left neighbour, if there is code.
+    fn band(&self, top: usize, scratch: &mut Vec<i16>, px: &mut [u8], code: Option<(&Jpeg, &mut Vec<u8>)>) -> usize {
+        #[cfg(target_arch = "x86_64")]
+        {
+            #[target_feature(enable = "avx2")]
+            fn avx2(cut: &Cut, top: usize, scratch: &mut Vec<i16>, px: &mut [u8], code: Option<(&Jpeg, &mut Vec<u8>)>) -> usize {
+                cut.band_inline(top, scratch, px, code)
+            }
+            if is_x86_feature_detected!("avx2") {
+                // SAFETY: just checked.
+                return unsafe { avx2(self, top, scratch, px, code) };
+            }
         }
-    } else {
-        let per_row = crop.h as f64 / h as f64;
-        let alg = ResizeAlg::Convolution(if crop.w > w { FilterType::Hamming } else { FilterType::CatmullRom });
-        let options = ResizeOptions::new()
-            .resize_alg(alg)
-            .use_alpha(false) // premultiplied already
-            .crop(crop.x as f64, crop.y as f64 + y0 as f64 * per_row, crop.w as f64, (y1 - y0) as f64 * per_row);
-        let src = ImageRef::new(frame.width, frame.height, frame.data, PixelType::U8x4).expect("frame size");
-        let mut dst = Image::from_slice_u8(w, y1 - y0, px, PixelType::U8x4).expect("strip size");
-        worker.resize(&src, &mut dst, &options).expect("resize");
+        self.band_inline(top, scratch, px, code)
     }
-    flatten(px, frame.opaque);
+
+    /// Compiled twice on x86-64. Everything it calls is inlined too, so that this has an effect.
+    #[inline(always)]
+    fn band_inline(&self, top: usize, scratch: &mut Vec<i16>, px: &mut [u8], code: Option<(&Jpeg, &mut Vec<u8>)>) -> usize {
+        let (stride, left, len) = (self.frame.width as usize * 4, self.crop.x as usize * 4, self.crop.w as usize * 4);
+        let source = |y: usize| &self.frame.data[(self.crop.y as usize + y) * stride + left..][..len];
+        let mut changes = 0;
+        for (i, out) in px.chunks_exact_mut(self.x.len() * 4).enumerate() {
+            if self.x.is_same() && self.y.is_same() {
+                out.copy_from_slice(source(top + i));
+            } else {
+                scale::row(self.x, self.y, top + i, source, scratch, out);
+            }
+            flatten(out, self.frame.opaque);
+            if code.is_some() {
+                changes += count_changes(out.as_chunks().0);
+            }
+        }
+        if let Some((jpeg, out)) = code {
+            jpeg.band(px, self.x.len(), out);
+        }
+        changes
+    }
 }
 
 /// Puts premultiplied pixels on [`BACKGROUND`].
+#[inline(always)]
 fn flatten(px: &mut [u8], opaque: bool) {
     if opaque {
         px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
+        return;
+    }
+    if px.as_chunks::<4>().0.iter().fold(255, |a, p| a & p[3]) == 255 {
         return;
     }
     let bg = [BACKGROUND[0] as u32, BACKGROUND[1] as u32, BACKGROUND[2] as u32, 255];
@@ -195,58 +253,9 @@ fn flatten(px: &mut [u8], opaque: bool) {
     }
 }
 
-/// How many pixels equal their left neighbour.
-fn flat_pixels(px: &[u8], w: usize) -> usize {
-    let px = px.as_chunks::<4>().0;
-    px.chunks_exact(w)
-        .map(|row| row.iter().zip(&row[1..]).map(|(a, b)| (u32::from_ne_bytes(*a) == u32::from_ne_bytes(*b)) as u32).sum::<u32>() as usize)
-        .sum()
-}
-
-fn jpeg_strip(px: &[u8], w: u32, h: u32, strip_h: u32, joined: bool, o: &EncodeOptions) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(px.len() / 24 + 1024);
-    let mut jpeg = Jpeg::new(&mut out, o.quality.clamp(1, 100));
-    let (factor, mcu) = if o.fine { (SamplingFactor::F_1_1, 8) } else { (SamplingFactor::F_2_2, 16) };
-    jpeg.set_sampling_factor(factor);
-    if joined {
-        let mcus = w.div_ceil(mcu) * strip_h.div_ceil(mcu);
-        jpeg.set_restart_interval(u16::try_from(mcus).map_err(|_| "picture too large")?);
-    }
-    jpeg.encode(px, w as u16, h as u16, ColorType::Bgra).map_err(|e| format!("JPEG: {e}"))?;
-    Ok(out)
-}
-
-/// Joins separately encoded strips into one image: every strip is one restart interval.
-fn join_jpeg(parts: Vec<Vec<u8>>, h: u32) -> Result<Vec<u8>, String> {
-    let broken = || "JPEG strips do not fit together".to_string();
-    let mut parts = parts.into_iter();
-    let mut out = parts.next().ok_or_else(broken)?;
-    if parts.len() == 0 {
-        return Ok(out);
-    }
-    let (sof, _) = jpeg_segments(&out).ok_or_else(broken)?;
-    out[sof + 5..sof + 7].copy_from_slice(&(h as u16).to_be_bytes());
-    for (i, part) in parts.enumerate() {
-        let (_, scan) = jpeg_segments(&part).ok_or_else(broken)?;
-        let end = out.len() - 2; // over the end-of-image marker
-        out[end..].copy_from_slice(&[0xFF, 0xD0 + (i % 8) as u8]);
-        out.extend_from_slice(&part[scan..]);
-    }
-    Ok(out)
-}
-
-/// Offsets of the frame header marker and of the first byte of scan data.
-fn jpeg_segments(data: &[u8]) -> Option<(usize, usize)> {
-    let (mut at, mut sof) = (2, None);
-    loop {
-        let len = u16::from_be_bytes([*data.get(at + 2)?, *data.get(at + 3)?]) as usize;
-        match data[at + 1] {
-            0xC0 => sof = Some(at),
-            0xDA => return Some((sof?, at + 2 + len)),
-            _ => {}
-        }
-        at += 2 + len;
-    }
+#[inline(always)]
+fn count_changes(row: &[[u8; 4]]) -> usize {
+    row.iter().zip(&row[1..]).map(|(a, b)| (u32::from_ne_bytes(*a) != u32::from_ne_bytes(*b)) as u32).sum::<u32>() as usize
 }
 
 /// Lossless RGB PNG of opaque B, G, R, A pixels.
@@ -277,9 +286,10 @@ pub fn is_blank(frame: &FrameRef) -> bool {
     !frame.opaque && frame.data.as_chunks::<4>().0.chunks(4096).all(|c| c.iter().fold(0, |a, p| a | p[3]) == 0)
 }
 
-pub fn base64(data: &[u8]) -> String {
+/// Appends the base64 form of `data`.
+pub fn base64(data: &[u8], out: &mut Vec<u8>) {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = Vec::with_capacity(data.len().div_ceil(3) * 4);
+    out.reserve(data.len().div_ceil(3) * 4);
     let (chunks, rest) = data.as_chunks::<3>();
     for c in chunks {
         let n = (c[0] as usize) << 16 | (c[1] as usize) << 8 | c[2] as usize;
@@ -293,7 +303,6 @@ pub fn base64(data: &[u8]) -> String {
         }
         _ => {}
     }
-    String::from_utf8(out).expect("ascii")
 }
 
 #[cfg(test)]
@@ -306,54 +315,61 @@ mod tests {
         (0..w * h).flat_map(|i| [(i % w * 255 / w) as u8, (i / w * 255 / h) as u8, 90, 255]).collect()
     }
 
+    /// Largest and mean difference to the B, G, R, A pixels `want`.
+    fn compare(e: &Encoded, want: &[u8]) -> (u8, f64) {
+        let mut decoder = jpeg_decoder::Decoder::new(&e.data[..]);
+        let got = decoder.decode().unwrap();
+        let info = decoder.info().unwrap();
+        assert_eq!((info.width as u32, info.height as u32, got.len()), (e.width, e.height, want.len() / 4 * 3));
+        let differences = got.as_chunks::<3>().0.iter().zip(want.as_chunks::<4>().0).flat_map(|(g, w)| [g[0].abs_diff(w[2]), g[1].abs_diff(w[1]), g[2].abs_diff(w[0])]);
+        let (max, sum) = differences.fold((0, 0), |(m, s), d| (d.max(m), s + d as u64));
+        (max, sum as f64 / got.len() as f64)
+    }
+
     #[test]
     fn sizes() {
         assert_eq!(fit(1280, 720, 1568), (1280, 720));
         assert_eq!(fit(2560, 1440, 1568), (1568, 882));
         assert_eq!(fit(1440, 2560, 1568), (882, 1568));
         assert_eq!(fit(10_000, 1, 100), (100, 1));
-        let s = split(10_000_000, 882, 16);
-        assert!(s.iter().all(|(a, b)| a % 16 == 0 && b > a) && s.last().unwrap().1 == 882);
-        assert_eq!(split(100, 1, 16), [(0, 1)]);
+        assert_eq!(fit(5000, 5000, 0), (5000, 5000));
         let r = Rect::new(-5.0, 5.0, 20.0, 20.0).clip(Rect::new(0.0, 0.0, 10.0, 10.0));
         assert_eq!(r, Some(Rect::new(0.0, 5.0, 10.0, 5.0)));
         assert_eq!(Rect::new(20.0, 0.0, 5.0, 5.0).clip(Rect::new(0.0, 0.0, 10.0, 10.0)), None);
     }
 
     #[test]
-    fn strips_give_the_same_picture_as_one_piece() {
-        let (w, h) = (1000, 700);
-        let data = gradient(w, h);
-        let f = FrameRef { data: &data, width: w, height: h, opaque: false };
-        let crop = Crop { x: 100, y: 50, w: 801, h: 603 };
-        let mut whole = vec![0; 400 * 301 * 4];
-        scale_strip(&mut Resizer::new(), &f, crop, (400, 301), (0, 301), &mut whole);
-        let mut strips = vec![0; whole.len()];
-        Scaler::new().scale(&f, crop, 400, 301, &mut strips);
-        let worst = whole.iter().zip(&strips).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
-        assert!(worst <= 2, "{worst}");
+    fn a_decoder_gets_the_picture_back() {
+        // Below and above the limits for several bands and threads, with incomplete last blocks.
+        for (w, h) in [(1u32, 1u32), (7, 3), (16, 16), (17, 65), (300, 1100), (1277, 713)] {
+            let data = gradient(w, h);
+            let f = FrameRef { data: &data, width: w, height: h, opaque: false };
+            for fine in [false, true] {
+                let e = Scaler::new().encode(&f, Crop::full(&f), &EncodeOptions { quality: 95, fine, ..O }).unwrap();
+                let (max, mean) = compare(&e, &data);
+                // Tiny pictures have a step from pixel to pixel, which half the colour resolution loses.
+                let limit = if fine || w.min(h) > 100 { 6 } else { 255 };
+                assert!(max <= limit && (mean < 1.5 || limit == 255), "{w}x{h} fine {fine}: {max} {mean}");
+            }
+        }
     }
 
     #[test]
-    fn joined_jpeg_is_well_formed() {
-        for (w, h) in [(1280u32, 720u32), (1277, 713), (300, 2100)] {
-            let data = gradient(w, h);
-            let px = &data[..];
-            let strip = 256;
-            let parts: Vec<_> = (0..h)
-                .step_by(strip as usize)
-                .map(|y| {
-                    let end = (y + strip).min(h);
-                    jpeg_strip(&px[(y * w * 4) as usize..(end * w * 4) as usize], w, end - y, strip, true, &O).unwrap()
-                })
-                .collect();
-            let n = parts.len();
-            let jpg = join_jpeg(parts, h).unwrap();
-            let (sof, scan) = jpeg_segments(&jpg).unwrap();
-            assert_eq!(jpg[sof + 5..sof + 9], [(h >> 8) as u8, h as u8, (w >> 8) as u8, w as u8]);
-            let restarts = jpg[scan..].windows(2).filter(|p| p[0] == 0xFF && (0xD0..0xD8).contains(&p[1])).count();
-            assert_eq!(restarts, n - 1);
-            assert!(jpg.ends_with(&[0xFF, 0xD9]));
+    fn scaling_keeps_colours_and_places() {
+        let (w, h) = (1000, 700);
+        let data = gradient(w, h);
+        let f = FrameRef { data: &data, width: w, height: h, opaque: true };
+        let crop = Crop { x: 100, y: 50, w: 801, h: 603 };
+        for (ow, oh) in [(400u32, 301u32), (801, 603), (1600, 1200), (37, 11), (1, 1)] {
+            let mut out = vec![0; (ow * oh * 4) as usize];
+            Scaler::new().scale(&f, crop, ow, oh, &mut out);
+            // Hundreds of tiny shares per pixel add up their rounding.
+            let limit = if ow * 20 < crop.w { 4.0 } else { 2.0 };
+            for (i, p) in out.as_chunks::<4>().0.iter().enumerate() {
+                let at = |i: u32, n: u32, start: u32, len: u32, all: u32| (start as f64 + (i as f64 + 0.5) / n as f64 * len as f64) * 255.0 / all as f64;
+                let want = [at(i as u32 % ow, ow, crop.x, crop.w, w), at(i as u32 / ow, oh, crop.y, crop.h, h), 90.0, 255.0];
+                assert!(p.iter().zip(want).all(|(a, b)| (*a as f64 - b).abs() < limit), "{ow}x{oh} pixel {i}: {p:?} {want:?}");
+            }
         }
     }
 
@@ -377,9 +393,41 @@ mod tests {
     }
 
     #[test]
+    fn impossible_sizes_are_errors() {
+        let data = vec![0; 40_000 * 4];
+        let f = FrameRef { data: &data, width: 40_000, height: 1, opaque: false };
+        assert!(Scaler::new().encode(&f, Crop::full(&f), &EncodeOptions { max_edge: 0, ..O }).is_err());
+        assert!(Scaler::new().encode(&f, Crop { x: 0, y: 0, w: 0, h: 1 }, &O).is_err());
+        assert_eq!(Scaler::new().encode(&f, Crop::full(&f), &O).unwrap().width, 1568);
+    }
+
+    #[test]
     fn base64_padding() {
         for (i, o) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg==")] {
-            assert_eq!(base64(i.as_bytes()), o);
+            let mut out = b"x".to_vec();
+            base64(i.as_bytes(), &mut out);
+            assert_eq!(out[1..], *o.as_bytes());
+        }
+    }
+
+    /// Hard edges at random places are the worst for overflows, which tests notice.
+    #[test]
+    fn any_size_works() {
+        let mut random = crate::random(4);
+        let mut scaler = Scaler::new();
+        for round in 0..400 {
+            let (w, h) = (1 + random(90) as u32, 1 + random(90) as u32);
+            let data: Vec<u8> = (0..w * h).flat_map(|_| if random(2) == 0 { [0, 0, 0, 0] } else { [255; 4] }).collect();
+            let f = FrameRef { data: &data, width: w, height: h, opaque: round % 2 == 0 };
+            let (x, y) = (random(w as u64) as u32, random(h as u64) as u32);
+            let crop = Crop { x, y, w: 1 + random((w - x) as u64) as u32, h: 1 + random((h - y) as u64) as u32 };
+            let options = EncodeOptions { max_edge: random(100) as u32, quality: random(101) as u8, fine: round % 3 == 0, try_png: false };
+            let e = scaler.encode(&f, crop, &options).unwrap();
+            compare(&e, &vec![0; (e.width * e.height * 4) as usize]);
+            let (ow, oh) = (1 + random(200) as u32, 1 + random(200) as u32);
+            let mut out = vec![0; (ow * oh * 4) as usize];
+            scaler.scale(&f, crop, ow, oh, &mut out);
+            assert!(out.as_chunks::<4>().0.iter().all(|p| p[3] >= 254), "{w}x{h} {crop:?} {ow}x{oh}");
         }
     }
 }

@@ -76,7 +76,7 @@ impl Instance {
     }
 
     pub fn plugin_socket(&self) -> PathBuf {
-        self.dir.join(".hyprpointer.sock")
+        self.dir.join(".offhand.sock")
     }
 
     pub fn wayland_socket(&self) -> PathBuf {

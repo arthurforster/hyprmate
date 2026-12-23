@@ -17,7 +17,7 @@ impl Memory {
     pub fn new(len: usize) -> io::Result<Self> {
         // SAFETY: plain system calls, results are checked, the mapping is owned by `Memory`.
         unsafe {
-            let fd = libc::memfd_create(c"hyprpointer".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING);
+            let fd = libc::memfd_create(c"offhand".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING);
             if fd < 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -57,10 +57,10 @@ impl Drop for Memory {
     }
 }
 
-/// Waits until one of `fds` is readable. False on timeout.
-pub fn poll_readable(fds: &[BorrowedFd], timeout: std::time::Duration) -> io::Result<bool> {
+/// Waits until one of `fds` is readable, for ever without a timeout. False on timeout.
+pub fn poll_readable(fds: &[BorrowedFd], timeout: Option<std::time::Duration>) -> io::Result<bool> {
     let mut list: Vec<libc::pollfd> = fds.iter().map(|f| libc::pollfd { fd: f.as_raw_fd(), events: libc::POLLIN, revents: 0 }).collect();
-    let ms = timeout.as_micros().div_ceil(1000).min(i32::MAX as u128) as i32;
+    let ms = timeout.map_or(-1, |t| t.as_micros().div_ceil(1000).min(i32::MAX as u128) as i32);
     // SAFETY: `list` is valid for its length.
     let n = unsafe { libc::poll(list.as_mut_ptr(), list.len() as libc::nfds_t, ms) };
     match n {
@@ -70,5 +70,25 @@ pub fn poll_readable(fds: &[BorrowedFd], timeout: std::time::Duration) -> io::Re
             e if e.kind() == io::ErrorKind::Interrupted => Ok(false),
             e => Err(e),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    #[test]
+    fn memory_and_polling() {
+        let mut m = Memory::new(10_000).unwrap();
+        assert!(m.bytes().iter().all(|b| *b == 0));
+        m.bytes_mut()[9_999] = 7;
+        assert_eq!(m.bytes()[9_999], 7);
+        let (a, mut b) = UnixStream::pair().unwrap();
+        assert!(!poll_readable(&[a.as_fd()], Some(Duration::from_millis(1))).unwrap());
+        b.write_all(b"x").unwrap();
+        assert!(poll_readable(&[a.as_fd()], None).unwrap());
     }
 }

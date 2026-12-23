@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 pub const QUICK: Duration = Duration::from_secs(10);
 pub const FRAME_TIMEOUT: Duration = Duration::from_secs(6);
+/// After so many changes that nobody looks at (about a second of video), we stop listening for more.
+const UNSEEN_CHANGES: u32 = 100;
 /// How many pictures an agent can still refer to.
 const REMEMBERED_VIEWS: usize = 24;
 
@@ -32,6 +34,10 @@ impl Default for Config {
 pub struct Signal {
     /// Counts changes of the workspace content.
     pub dirty: u64,
+    /// The same since the last [`Agent::listen`].
+    unseen: u32,
+    /// Told the plugin not to report changes.
+    deaf: bool,
     /// Counts windows that opened.
     pub opened: u64,
     /// The human is using this workspace right now.
@@ -76,7 +82,17 @@ impl Shared {
 
     fn on_event(&self, event: &str, fields: &Fields) {
         self.update(|s| match event {
-            "dirty" => s.dirty += 1,
+            "dirty" => {
+                s.dirty += 1;
+                s.unseen += 1;
+                if s.unseen >= UNSEEN_CHANGES && !s.deaf {
+                    s.deaf = true;
+                    // Under the lock, so that it cannot overtake the opposite from `Agent::listen`.
+                    if let Some(c) = &*self.client.lock().unwrap() {
+                        let _ = c.send("subscribe", &[("events", "window".to_string())]);
+                    }
+                }
+            }
             "window" => {
                 s.dirty += 1;
                 s.opened += (fields.str("what") == "open") as u64;
@@ -177,9 +193,9 @@ impl View {
 }
 
 pub struct Shot {
-    pub picture: Encoded,
+    /// None if nothing at all is drawn.
+    pub picture: Option<Encoded>,
     pub view: View,
-    pub blank: bool,
     /// False if nothing had changed and the last frame was used again.
     pub fresh: bool,
 }
@@ -259,7 +275,8 @@ impl Agent {
         };
         let reply = reply.ok_or("no free workspace")?.map_err(|e| explain(&e))?;
         let claim = Claim::parse(&reply.fields)?;
-        client.call("subscribe", &[("events", "dirty,window".to_string())], QUICK).map_err(|e| explain(&e))?;
+        subscribe(client).map_err(|e| explain(&e))?;
+        self.shared.update(|s| (s.deaf, s.unseen) = (false, 0));
         if self.claim.as_ref() != Some(&claim) {
             self.source = None;
         }
@@ -361,6 +378,14 @@ impl Agent {
         }
     }
 
+    /// Makes sure that changes from now on are noticed.
+    pub fn listen(&mut self) -> Result<(), String> {
+        let client = self.client()?;
+        let mut deaf = false;
+        self.shared.update(|s| (deaf, s.deaf, s.unseen) = (s.deaf, false, 0));
+        if deaf { subscribe(&client).map_err(|e| explain(&e)) } else { Ok(()) }
+    }
+
     /// Whether the workspace changed since the current frame was taken.
     pub fn is_stale(&self) -> bool {
         self.frame_at != Some(self.shared.now().dirty)
@@ -368,7 +393,7 @@ impl Agent {
 
     /// Picture of `area` (logical) or of everything. Asks the compositor only if something changed.
     pub fn shoot(&mut self, area: Option<Rect>, force: bool) -> Result<Shot, String> {
-        self.client()?;
+        self.listen()?;
         let signal = self.shared.now();
         if let Some(g) = &signal.geometry {
             if let Ok(claim) = Claim::parse(g) {
@@ -393,22 +418,22 @@ impl Agent {
             None => Crop::full(&frame),
             Some(a) => {
                 let a = a.clip(claim.area()).ok_or("this region lies outside of the monitor")?;
-                let (x, y) = ((a.x * sx).floor() as u32, (a.y * sy).floor() as u32);
-                let (r, b) = ((((a.x + a.w) * sx).ceil() as u32).min(frame.width), (((a.y + a.h) * sy).ceil() as u32).min(frame.height));
-                Crop { x: x.min(r - 1), y: y.min(b - 1), w: (r - x.min(r - 1)).max(1), h: (b - y.min(b - 1)).max(1) }
+                let (x, w) = whole_pixels(a.x * sx, a.w * sx, frame.width);
+                let (y, h) = whole_pixels(a.y * sy, a.h * sy, frame.height);
+                Crop { x, y, w, h }
             }
         };
         let options = EncodeOptions { max_edge: self.config.max_edge, quality: self.config.quality, fine: area.is_some(), try_png: true };
-        let picture = self.scaler.encode(&frame, crop, &options)?;
-        let blank = picture::is_blank(&frame);
+        let picture = if picture::is_blank(&frame) { None } else { Some(self.scaler.encode(&frame, crop, &options)?) };
+        let (width, height) = picture::fit(crop.w, crop.h, options.max_edge);
         self.images += 1;
         let area = Rect::new(crop.x as f64 / sx, crop.y as f64 / sy, crop.w as f64 / sx, crop.h as f64 / sy);
-        let view = View { image: self.images, width: picture.width, height: picture.height, area };
+        let view = View { image: self.images, width, height, area };
         self.views.push_back(view);
         if self.views.len() > REMEMBERED_VIEWS {
             self.views.pop_front();
         }
-        Ok(Shot { picture, view, blank, fresh })
+        Ok(Shot { picture, view, fresh })
     }
 
     /// Lets the applications finish drawing.
@@ -428,6 +453,17 @@ impl Agent {
     }
 }
 
+/// All pixels that a part of `size` pixels touches, at least one: start and length.
+fn whole_pixels(start: f64, len: f64, size: u32) -> (u32, u32) {
+    let end = ((start + len).ceil() as u32).clamp(1, size);
+    let start = (start as u32).min(end - 1);
+    (start, end - start)
+}
+
+fn subscribe(client: &Client) -> Result<(), plugin::Error> {
+    client.call("subscribe", &[("events", "dirty,window".to_string())], QUICK).map(|_| ())
+}
+
 /// Workspace numbers nobody uses. Hyprland's own "empty" may be the one the user is looking at, and
 /// 1 to 10 are on the user's keys, so agents start after that.
 fn free_workspaces() -> Option<impl Iterator<Item = i64>> {
@@ -440,7 +476,7 @@ pub fn explain(e: &plugin::Error) -> String {
     let hint = match e.code() {
         "stopped" => "The human pressed stop. Do not try again; ask in the chat.",
         "claimed" => "Another agent works there: attach to a different workspace, e.g. \"empty\".",
-        "busy" => "The human is dragging or using this window: wait a moment, then look again.",
+        "busy" => "The human is dragging something or typing in an X11 window, which only one of you can do at a time: wait a moment, then look again.",
         "locked" => "The screen is locked; only the human can unlock it.",
         "nowindow" => "Look at the current picture again.",
         "noclaim" => "Call attach first.",
@@ -484,5 +520,25 @@ mod tests {
     fn window_texts_are_tidied() {
         assert_eq!(tidy("a\nb\u{1b}[0m", 90), "a b [0m");
         assert_eq!(tidy("äöüß", 2), "äö…");
+    }
+
+    #[test]
+    fn any_place_maps_there_and_back() {
+        let mut random = crate::random(2);
+        for _ in 0..20_000 {
+            let mut size = |below| random(below) as f64 / 7.0 + 0.2;
+            let area = Rect::new(size(5000), size(5000), size(20_000), size(20_000));
+            let v = View { image: 1, width: size(20_000).ceil() as u32, height: size(20_000).ceil() as u32, area };
+            let (x, y) = (random(v.width as u64 + 1) as f64, random(v.height as u64 + 1) as f64);
+            let (px, py) = v.point(x, y).unwrap();
+            assert!(px > area.x && px < area.x + area.w && py > area.y && py < area.y + area.h, "{v:?} {x},{y}: {px},{py}");
+            let back = v.to_image(Rect::new(px, py, 1.0, 1.0));
+            assert!((back.x - x).abs() <= 1.0 && (back.y - y).abs() <= 1.0, "{v:?} {x},{y}: {back:?}");
+
+            let all = 1 + random(4000) as u32;
+            let (start, len) = (random(all as u64 * 8) as f64 / 8.0, random(9000) as f64 / 9.0 + 0.01);
+            let (at, n) = whole_pixels(start, len, all);
+            assert!(n >= 1 && at + n <= all && at as f64 <= start, "{start} {len} {all}: {at} {n}");
+        }
     }
 }
