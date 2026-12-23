@@ -47,7 +47,7 @@ namespace HP {
         // event for everybody interested in this workspace
         void              emit(const PHLWORKSPACE& ws, const std::string& event, const std::string& payload);
         void              dirty(const PHLWORKSPACE& ws);
-        void              wakeTick();
+        void              wakeTick(int ms = 0);
         void              startFrames();
         void              wrapDataDevices(wl_client* client);
         void              rescan();
@@ -76,11 +76,12 @@ namespace HP {
         wl_event_source*                          m_listenSource = nullptr;
         std::string                               m_socketPath;
         SP<CEventLoopTimer>                       m_tickTimer, m_frameTimer;
+        Clock::time_point                         m_lastTick;
 
         struct SWatched {
             WP<CWLSurfaceResource> surf;
             PHLWORKSPACEREF        ws;
-            CHyprSignalListener    commit;
+            CHyprSignalListener    precommit, commit;
         };
         std::unordered_map<CWLSurfaceResource*, SWatched> m_watched;
         std::map<std::string, Clock::time_point>          m_lastDirty;

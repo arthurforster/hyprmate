@@ -1,6 +1,7 @@
 #include "keymap.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <ranges>
 #include <sys/mman.h>
@@ -13,6 +14,24 @@ constexpr uint32_t MOD_SHIFT = 1, MOD_CTRL = 4, MOD_ALT = 8, MOD_SUPER = 64, MOD
 const std::vector<CAgentKeymap::SModifier>& CAgentKeymap::modifiers() {
     static const std::vector<SModifier> MODS = {{MOD_CTRL, KEY_LEFTCTRL}, {MOD_ALT, KEY_LEFTALT}, {MOD_SUPER, KEY_LEFTMETA}, {MOD_SHIFT, KEY_LEFTSHIFT}, {MOD_ALTGR, KEY_RIGHTALT}};
     return MODS;
+}
+
+// Keys that carry the characters missing in the US layout. Toolkits only look at the symbol, but
+// Chromium and Electron drop key codes they have no name for, so these must be keys that exist on
+// some real keyboard, and that nobody misses: F13-F24 and the extra keys of Asian keyboards.
+constexpr std::array<uint32_t, 26> SPARE_KEYS = {
+    KEY_F13, KEY_F14, KEY_F15, KEY_F16, KEY_F17, KEY_F18, KEY_F19, KEY_F20, KEY_F21, KEY_F22, KEY_F23, KEY_F24,
+    KEY_RO, KEY_YEN, KEY_ZENKAKUHANKAKU, KEY_KATAKANA, KEY_HIRAGANA, KEY_HENKAN, KEY_KATAKANAHIRAGANA, KEY_MUHENKAN,
+    KEY_KPEQUAL, KEY_KPCOMMA, KEY_HANGEUL, KEY_HANJA, KEY_KPLEFTPAREN, KEY_KPRIGHTPAREN,
+};
+
+// Removes "key <NAME> { ... };" from the symbols of a keymap.
+static void eraseKey(std::string& keymap, const std::string& name) {
+    const auto SYMS = keymap.find("xkb_symbols");
+    const auto POS  = SYMS == std::string::npos ? SYMS : keymap.find("key <" + name + ">", SYMS);
+    const auto END  = POS == std::string::npos ? POS : keymap.find("};", POS);
+    if (END != std::string::npos)
+        keymap.erase(POS, END + 2 - POS);
 }
 
 std::u32string HP::utf8to32(const std::string& s) {
@@ -45,15 +64,16 @@ CAgentKeymap::CAgentKeymap() {
     }
 
     auto* str = xkb_keymap_get_as_string(map, XKB_KEYMAP_FORMAT_TEXT_V1);
-    m_base    = str;
+    m_base.text = str;
     free(str);
 
     for (uint32_t code = 9; code <= 255; ++code) {
         const char* NAME = xkb_keymap_key_get_name(map, code);
         if (!NAME)
             continue;
-        if (xkb_keymap_num_layouts_for_key(map, code) == 0) {
-            m_free.emplace_back(code - 8, NAME);
+        if (std::ranges::contains(SPARE_KEYS, code - 8)) {
+            m_spare.push_back({.code = code - 8, .name = NAME});
+            eraseKey(m_base.text, NAME);
             continue;
         }
         for (uint32_t level = 0; level < std::min(2u, xkb_keymap_num_levels_for_key(map, code, 0)); ++level) {
@@ -61,14 +81,15 @@ CAgentKeymap::CAgentKeymap() {
             if (xkb_keymap_key_get_syms_by_level(map, code, 0, level, &syms) != 1)
                 continue;
             const SStroke STROKE{code - 8, level ? MOD_SHIFT : 0};
-            m_syms.try_emplace(syms[0], STROKE);
+            m_base.syms.try_emplace(syms[0], STROKE);
             if (const auto CP = xkb_keysym_to_utf32(syms[0]); CP >= 0x20 && CP != 0x7f)
-                m_chars.try_emplace(CP, STROKE);
+                m_base.chars.try_emplace(CP, STROKE);
         }
     }
-    m_chars[U'\n'] = m_chars[U'\r'] = {KEY_ENTER, 0};
-    m_chars[U'\t']                  = {KEY_TAB, 0};
-    m_extra.assign(m_free.size(), 0);
+    if (m_spare.empty())
+        throw std::runtime_error("the keymap has no spare keys");
+    m_base.chars[U'\n'] = m_base.chars[U'\r'] = {KEY_ENTER, 0};
+    m_base.chars[U'\t']                  = {KEY_TAB, 0};
 
     xkb_keymap_unref(map);
     xkb_context_unref(ctx);
@@ -82,13 +103,12 @@ CAgentKeymap::~CAgentKeymap() {
 
 void CAgentKeymap::publish() {
     std::string extra;
-    for (size_t i = 0; i < m_free.size(); ++i) {
-        if (!m_extra[i])
-            continue;
-        extra += std::format("\tkey <{}> {{ [ U{:04X} ] }};\n", m_free[i].second, static_cast<uint32_t>(m_extra[i]));
+    for (const auto& K : m_spare) {
+        if (K.character)
+            extra += std::format("\tkey <{}> {{ [ U{:04X} ] }};\n", K.name, static_cast<uint32_t>(K.character));
     }
 
-    std::string text = m_base;
+    std::string text = m_base.text;
     const auto  SYMS = text.find("xkb_symbols");
     const auto  END  = SYMS == std::string::npos ? SYMS : text.find("\n};", SYMS);
     if (END != std::string::npos)
@@ -116,33 +136,41 @@ void CAgentKeymap::publish() {
     ++m_generation;
 }
 
-void CAgentKeymap::prepare(const std::u32string& text) {
-    std::set<char32_t> missing;
+void CAgentKeymap::prepare(std::u32string_view text) {
+    // As much of the text as fits into the spare keys at once.
+    std::unordered_set<char32_t> needed;
+    std::vector<char32_t>        missing;
     for (const auto C : text) {
-        if (C >= 0x20 && C != 0x7f && !m_chars.contains(C))
-            missing.insert(C);
+        const bool SPECIAL = C >= 0x20 && C != 0x7f && !m_base.chars.contains(C);
+        if (!SPECIAL || needed.contains(C))
+            continue;
+        if (needed.size() == m_spare.size())
+            break;
+        needed.insert(C);
+        if (!m_extra.contains(C))
+            missing.push_back(C);
     }
     if (missing.empty())
         return;
-    if (missing.size() > m_free.size())
-        throw SError{"failed", "too many different special characters at once"};
 
-    const std::unordered_set<char32_t> NEEDED(text.begin(), text.end());
     for (const auto C : missing) {
-        while (m_extra[m_next] && NEEDED.contains(m_extra[m_next]))
-            m_next = (m_next + 1) % m_free.size();
-        if (m_extra[m_next])
-            m_chars.erase(m_extra[m_next]);
-        m_extra[m_next] = C;
-        m_chars[C]      = {m_free[m_next].first, 0};
-        m_next          = (m_next + 1) % m_free.size();
+        while (needed.contains(m_spare[m_next].character))
+            m_next = (m_next + 1) % m_spare.size();
+        auto& key = m_spare[m_next];
+        m_extra.erase(key.character);
+        key.character = C;
+        m_extra[C]    = {key.code, 0};
+        m_next        = (m_next + 1) % m_spare.size();
     }
     publish();
 }
 
 std::optional<CAgentKeymap::SStroke> CAgentKeymap::strokeFor(char32_t c) const {
-    const auto IT = m_chars.find(c);
-    return IT == m_chars.end() ? std::nullopt : std::optional{IT->second};
+    if (const auto IT = m_base.chars.find(c); IT != m_base.chars.end())
+        return IT->second;
+    if (const auto IT = m_extra.find(c); IT != m_extra.end())
+        return IT->second;
+    return std::nullopt;
 }
 
 static std::string lower(std::string s) {
@@ -223,8 +251,8 @@ CAgentKeymap::SStroke CAgentKeymap::parseCombo(const std::string& combo) const {
 
     const auto  ALIAS = ALIASES.find(lower(KEY));
     const auto  SYM   = xkb_keysym_from_name(ALIAS == ALIASES.end() ? KEY.c_str() : ALIAS->second.c_str(), XKB_KEYSYM_CASE_INSENSITIVE);
-    const auto  IT    = SYM == XKB_KEY_NoSymbol ? m_syms.end() : m_syms.find(SYM);
-    if (IT == m_syms.end())
+    const auto  IT    = SYM == XKB_KEY_NoSymbol ? m_base.syms.end() : m_base.syms.find(SYM);
+    if (IT == m_base.syms.end())
         throw SError{"nokey", "unknown key: " + KEY};
     return {IT->second.code, IT->second.mods | mods};
 }

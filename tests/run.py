@@ -173,6 +173,18 @@ def same_application(s):
 
 
 @test
+def many_characters(s):
+    """Far more different characters than the keymap has spare keys."""
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
+    window(a, "robot")
+    text = "".join(chr(c) for c in (*range(0x410, 0x450), *range(0x3B1, 0x3CA), *range(0x4E00, 0x4E28))) + "\n"
+    a.do("type", text=text)
+    a.do("type", text="abc ä\n")
+    s.expect("agent", text + "abc ä\n")
+
+
+@test
 def toolkit(s):
     """GTK 4 on an invisible workspace: buttons, text, slider, menus, scrolling, modifiers."""
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
@@ -242,6 +254,38 @@ def shared_pointer(s):
     until(lambda: len(app.log("press", 1)) == 3 and len(app.log("press", 2)) == 3, "three clicks in each window")
     equal(len(app.log("release", 1)), 3, "releases of the human")
     equal(len(app.log("release", 2)), 3, "releases of the agent")
+
+
+@test
+def chromium(s):
+    """A browser on an invisible workspace: text, a native drop-down, buttons, scrolling."""
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"chromium --no-sandbox --test-type --no-first-run --ozone-platform=wayland --user-data-dir={s.dir}/profile --app=file://{HERE}/page.html")
+
+    def state():
+        title = next((w["title"] for w in a.do("windows") if "state {" in w["title"]), None)
+        return title and json.loads(title[title.index("{"):title.rindex("}") + 1])
+
+    until(state, "page loaded", 30)
+    w = a.do("windows")[0]
+    at = lambda x, y: {"x": float(w["x"]) + x, "y": float(w["y"]) + y}
+    a.do("click", **at(100, 30))
+    s.human.type("human ")
+    a.do("type", text="Grüße 你好 {}")
+    until(lambda: state()["text"] == "Grüße 你好 {}", "text field")
+    a.do("click", **at(100, 150))
+    until(lambda: state()["clicks"] == 1, "button")
+    a.do("click", **at(100, 90))
+    time.sleep(SLOW)
+    s.human.type("types\n")  # the open drop-down must survive this
+    a.do("key", keys="Down Down Return")
+    until(lambda: state()["choice"] == "three", "drop-down")
+    a.do("scroll", **at(500, 300), dy=5)
+    until(lambda: state()["scrolled"], "scrolled")
+    assert state()["trusted"], "untrusted events"
+    s.expect("human", "human types\n")
+    equal(query("activewindow")["class"], "human", "focus")
 
 
 @test

@@ -265,6 +265,7 @@ void CAgent::onHumanActivity() {
         m_humanHere = true;
         if (m_peer)
             manager->emit(m_ws, "user", " active=1");
+        manager->wakeTick();
     }
 }
 
@@ -894,7 +895,6 @@ void CAgent::sendStroke(uint32_t code, uint32_t mods) {
 
 Task CAgent::doType(const Args& a) {
     const auto TEXT = utf8to32(argStr(a, "text"));
-    co_await   humanClear();
     keymap->prepare(TEXT);
 
     constexpr size_t CHUNK = 32;
@@ -907,8 +907,8 @@ Task CAgent::doType(const Args& a) {
             if (!stroke) {
                 if (TEXT[i] < 0x20 || TEXT[i] == 0x7f)
                     continue;
-                // another agent needed the slot in the meantime
-                keymap->prepare(TEXT.substr(i, CHUNK));
+                // more special characters than spare keys, or another agent took the key
+                keymap->prepare(std::u32string_view(TEXT).substr(i));
                 break;
             }
             sendStroke(stroke->code, stroke->mods);
@@ -999,7 +999,6 @@ void CAgent::doClaim(const Args& a) {
                 W->m_requestSuppression.activateFocusOnly = true;
         }
         manager->rescan();
-        manager->wakeTick();
         manager->startFrames();
     }
     m_lastGeometry = geometry();

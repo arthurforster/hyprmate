@@ -62,7 +62,12 @@ namespace HP {
     }
 
     // Reported to the client as `err code=... msg=...`.
-    struct SError {
+    // A command failed; code is one of the error codes of docs/protocol.md.
+    struct SError : std::exception {
+        SError(std::string code_, std::string msg_) : code(std::move(code_)), msg(std::move(msg_)) {}
+        const char* what() const noexcept override {
+            return msg.c_str();
+        }
         std::string code, msg;
     };
 

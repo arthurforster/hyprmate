@@ -4,8 +4,8 @@
 #include <xkbcommon/xkbcommon.h>
 
 namespace HP {
-    // The keymap agents type with: a US layout (independent of the user's one) whose unused
-    // keycodes are filled on demand with characters the layout does not have.
+    // The keymap agents type with: a US layout (independent of the user's one) where rarely used
+    // keys are filled on demand with characters the layout does not have.
     class CAgentKeymap {
       public:
         CAgentKeymap();
@@ -21,8 +21,9 @@ namespace HP {
         };
         static const std::vector<SModifier>& modifiers();
 
-        // Makes sure every character of the text has a key. May bump generation().
-        void                   prepare(const std::u32string& text);
+        // Gives as many characters from the start of the text a key as fit (at least the first).
+        // May bump generation() and take keys away from characters prepared earlier.
+        void                   prepare(std::u32string_view text);
         std::optional<SStroke> strokeFor(char32_t c) const;
         // "ctrl+shift+t"; throws SError
         SStroke                parseCombo(const std::string& combo) const;
@@ -41,11 +42,20 @@ namespace HP {
       private:
         void                                  publish();
 
-        std::string                           m_base;
-        std::unordered_map<char32_t, SStroke> m_chars;
-        std::unordered_map<uint32_t, SStroke> m_syms;
-        std::vector<std::pair<uint32_t, std::string>> m_free; // evdev code, xkb name
-        std::vector<char32_t>                 m_extra;        // parallel to m_free
+        // the US layout, never changes after construction
+        struct {
+            std::string                           text;
+            std::unordered_map<char32_t, SStroke> chars;
+            std::unordered_map<uint32_t, SStroke> syms;
+        } m_base;
+
+        struct SSpareKey {
+            uint32_t    code = 0; // evdev code
+            std::string name;     // xkb name
+            char32_t    character = 0;
+        };
+        std::vector<SSpareKey>                m_spare;
+        std::unordered_map<char32_t, SStroke> m_extra; // characters on spare keys
         size_t                                m_next       = 0;
         uint64_t                              m_generation = 0;
         int                                   m_fd         = -1;

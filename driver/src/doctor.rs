@@ -1,0 +1,55 @@
+//! `hyprpointer doctor`: what is missing, and how to fix it.
+
+use crate::capture;
+use crate::instance::Instance;
+use crate::plugin::Client;
+use std::time::Duration;
+
+const PLUGIN_BUILT_FOR: &str = "0.57.2";
+
+pub fn run() -> bool {
+    let mut good = true;
+    let mut report = |ok: bool, what: &str, fix: &str| {
+        println!("{} {what}", if ok { "[ok]  " } else { "[FAIL]" });
+        if !ok {
+            println!("       fix: {fix}");
+            good = false;
+        }
+    };
+    let instance = match Instance::find() {
+        Ok(i) => i,
+        Err(e) => {
+            report(false, &e, "start Hyprland and run this inside the session, as the same user (XDG_RUNTIME_DIR must be that user's /run/user/<uid>)");
+            return false;
+        }
+    };
+    report(true, &format!("Hyprland is running (instance {}, {})", instance.signature, instance.wayland_display()), "");
+    let version = instance.ask_json("version").map(|v| v["version"].as_str().or(v["tag"].as_str()).unwrap_or("unknown").trim_start_matches('v').to_string());
+    match &version {
+        Ok(v) => report(v == PLUGIN_BUILT_FOR, &format!("Hyprland version {v} (hyprpointer is made for {PLUGIN_BUILT_FOR})"), "after a Hyprland update, update and rebuild the hyprpointer plugin; plugins only work with the exact version they were built for"),
+        Err(e) => report(false, e, "restart Hyprland if it hangs"),
+    }
+
+    let socket = instance.plugin_socket();
+    let listed = instance.ask("plugin list").unwrap_or_default().contains("hyprpointer");
+    let answer = Client::connect(&socket, Box::new(|_, _| {})).and_then(|c| c.call("status", &[], Duration::from_secs(5)));
+    match answer {
+        Ok(r) => {
+            report(true, &format!("plugin answers, {} agent(s) connected", r.rows.len()), "");
+            if r.fields.flag("stopped") {
+                report(false, "agents are stopped", "`hyprpointer resume` lets them work again");
+            }
+        }
+        Err(e) if listed => report(false, &format!("the plugin is loaded but does not answer: {e}"), "unload and load the plugin again, and look for 'hyprpointer' in `hyprctl rollinglog`"),
+        Err(_) => report(false, "the hyprpointer plugin is not loaded", "`hyprctl plugin load /path/to/hyprpointer.so`, and load it in your Hyprland config so that it is there after the next login"),
+    }
+
+    match capture::missing_protocols(&instance) {
+        Ok(missing) if missing.is_empty() => report(true, "workspace capture is available", ""),
+        Ok(missing) => report(false, &format!("Hyprland lacks {}", missing.join(", ")), "update Hyprland to 0.57 or newer"),
+        Err(e) => report(false, &e.to_string(), "check that the Wayland socket exists and belongs to you"),
+    }
+    let ffmpeg = std::process::Command::new("ffmpeg").arg("-version").output().is_ok_and(|o| o.status.success());
+    println!("{} ffmpeg {}", if ffmpeg { "[ok]  " } else { "[note]" }, if ffmpeg { "found" } else { "not found, only needed for `record`: sudo pacman -S ffmpeg" });
+    good
+}

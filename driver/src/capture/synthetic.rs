@@ -1,0 +1,49 @@
+//! A stand-in without a compositor, for the integration tests. Not part of normal release builds.
+
+use super::{FrameSource, Target};
+
+#[cfg(not(any(debug_assertions, feature = "synthetic")))]
+pub fn from_env(_: &Target) -> Option<Box<dyn FrameSource>> {
+    None
+}
+
+#[cfg(any(debug_assertions, feature = "synthetic"))]
+pub use on::from_env;
+
+#[cfg(any(debug_assertions, feature = "synthetic"))]
+mod on {
+    use super::*;
+    use crate::capture::Error;
+    use crate::picture::FrameRef;
+    use std::time::Duration;
+
+    struct Synthetic {
+        width: u32,
+        height: u32,
+        count: u32,
+        data: Vec<u8>,
+    }
+
+    /// `HYPRPOINTER_SYNTHETIC=WIDTHxHEIGHT`
+    pub fn from_env(_: &Target) -> Option<Box<dyn FrameSource>> {
+        let size = std::env::var("HYPRPOINTER_SYNTHETIC").ok()?;
+        let (w, h) = size.split_once('x')?;
+        Some(Box::new(Synthetic { width: w.parse().ok()?, height: h.parse().ok()?, count: 0, data: Vec::new() }))
+    }
+
+    impl FrameSource for Synthetic {
+        fn grab(&mut self, _: Duration) -> Result<(), Error> {
+            self.count += 1;
+            let w = self.width;
+            if self.data.is_empty() {
+                self.data = (0..w * self.height).flat_map(|i| [(i % w) as u8, (i / w) as u8, 90, 255]).collect();
+            }
+            self.data[..w as usize * 40].fill(self.count as u8 | 1);
+            Ok(())
+        }
+
+        fn frame(&self) -> Option<FrameRef<'_>> {
+            (self.count > 0).then_some(FrameRef { data: &self.data, width: self.width, height: self.height, opaque: false })
+        }
+    }
+}

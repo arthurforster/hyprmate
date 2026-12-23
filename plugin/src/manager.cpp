@@ -206,7 +206,6 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
         m_events  = {"dirty", "cursor", "window"};
         send(std::format("{} ok ws={}", id, encode(m_watchWs)));
         manager->rescan();
-        manager->wakeTick();
         for (const auto* A : manager->agents()) {
             if (A->m_ws == WS && A->m_hasPos) {
                 const auto REL = A->m_pos - A->monitorBox().pos();
@@ -275,18 +274,26 @@ CManager::CManager() {
         }
         for (auto* A : agents())
             A->onWindowClosed(w);
-        m_rescan = true;
+        rescan();
     }));
     m_listeners.push_back(E.window.moveToWorkspace.listen([this](PHLWINDOW w, PHLWORKSPACE ws) {
         w->m_requestSuppression.activateFocusOnly = agentForWorkspace(ws) != nullptr;
         dirty(ws);
-        m_rescan = true;
-        wakeTick();
+        rescan();
     }));
     m_listeners.push_back(E.view.create.listen([this](PHLVIEW) {
         wrapPopups();
-        m_rescan = true;
+        rescan();
     }));
+    m_listeners.push_back(E.view.destroy.listen([this](const Event::SViewDestroyEvent&) { rescan(); }));
+    // whatever changes the size, scale or visibility of a workspace
+    m_listeners.push_back(E.workspace.active.listen([this](PHLWORKSPACE) { rescan(); }));
+    m_listeners.push_back(E.workspace.specialActive.listen([this](PHLWORKSPACE, PHLMONITOR) { rescan(); }));
+    m_listeners.push_back(E.workspace.moveToMonitor.listen([this](PHLWORKSPACE, PHLMONITOR) { rescan(); }));
+    m_listeners.push_back(E.workspace.createdLate.listen([this](PHLWORKSPACEREF) { rescan(); }));
+    m_listeners.push_back(E.workspace.renamed.listen([this](PHLWORKSPACEREF) { rescan(); }));
+    m_listeners.push_back(E.monitor.layoutChanged.listen([this] { rescan(); }));
+    m_listeners.push_back(E.config.reloaded.listen([this] { rescan(); }));
     m_listeners.push_back(E.render.stage.listen([this](const Event::SRenderStageEvent& e) { render(e); }));
 
     openSocket();
@@ -471,16 +478,22 @@ void CManager::frames() {
     });
     if (more || !m_pendingDirty.empty())
         m_frameTimer->updateTimeout(Ms(8));
-    else if (!marks.empty())
-        m_frameTimer->updateTimeout(Ms(30));
-    wakeTick();
+    else if (!marks.empty()) {
+        // sleep until the first mark starts to fade
+        const auto NEXT = std::ranges::min_element(marks, {}, &SMark::until)->until - NOW;
+        m_frameTimer->updateTimeout(std::max(Ms(8), std::chrono::duration_cast<Ms>(NEXT) - Ms(300)));
+    }
 }
 
 // ---------------------------------------------------------------- hidden windows
 
-void CManager::wakeTick() {
-    if (!m_tickTimer->armed() || m_tickTimer->leftUs() > 16000)
-        m_tickTimer->updateTimeout(Ms(1));
+// tick() only ever runs because something happened: a commit, a window, a workspace, a command.
+// While nothing happens the plugin does not wake up at all.
+void CManager::wakeTick(int ms) {
+    // 60 Hz at most, that is the pace at which hidden windows draw
+    const int WAIT = std::max({1, ms, static_cast<int>(16 - std::min<int64_t>(since(m_lastTick), 16))});
+    if (!m_tickTimer->armed() || m_tickTimer->leftUs() > WAIT * 1000.F)
+        m_tickTimer->updateTimeout(Ms(WAIT));
 }
 
 void CManager::rescan() {
@@ -495,19 +508,29 @@ void CManager::watchSurface(SP<CWLSurfaceResource> s, const PHLWORKSPACE& ws) {
         return;
     }
     auto* raw = s.get();
-    w         = {.surf = s, .ws = ws, .commit = s->m_events.commit.listen([this, raw] {
-             const auto IT = m_watched.find(raw);
-             if (IT == m_watched.end() || !IT->second.surf || !IT->second.ws)
-                 return;
-             // commits that only ask for the next frame change nothing on screen
-             const auto& BITS = raw->m_current.updated.bits;
-             if (!BITS.buffer && !BITS.damage && !BITS.viewport && !BITS.offset && !BITS.subsurfacePlacement)
-                 return;
-             const auto WS = IT->second.ws.lock();
-             if (auto* A = agentForWorkspace(WS))
-                 A->onCommit();
-             dirty(WS);
-         })};
+    w.surf    = s;
+    w.ws      = ws;
+    // The client wants to know when its frame is over; for hidden windows tick() tells it.
+    w.precommit = s->m_events.precommit.listen([this, raw] {
+        const auto IT = m_watched.find(raw);
+        if (IT != m_watched.end() && IT->second.ws && !IT->second.ws->visible())
+            wakeTick();
+    });
+    w.commit    = s->m_events.commit.listen([this, raw] {
+        const auto IT = m_watched.find(raw);
+        if (IT == m_watched.end() || !IT->second.surf || !IT->second.ws)
+            return;
+        const auto WS = IT->second.ws.lock();
+        if (!WS->visible())
+            wakeTick();
+        // commits that only ask for the next frame change nothing on screen
+        const auto& BITS = raw->m_current.updated.bits;
+        if (!BITS.buffer && !BITS.damage && !BITS.viewport && !BITS.offset && !BITS.subsurfacePlacement)
+            return;
+        if (auto* A = agentForWorkspace(WS))
+            A->onCommit();
+        dirty(WS);
+    });
     dirty(ws);
 }
 
@@ -531,6 +554,8 @@ void CManager::walkWindow(const PHLWINDOW& w, const PHLWORKSPACE& ws, bool hidde
             S->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
             S->m_stateQueue.unlockFirst(LOCK_REASON_TIMER);
             S->presentFeedback(NOW, MON, true);
+            if (!S->m_stateQueue.m_queue.empty())
+                wakeTick();
         }
     };
 
@@ -541,41 +566,43 @@ void CManager::walkWindow(const PHLWINDOW& w, const PHLWORKSPACE& ws, bool hidde
         std::vector<SP<CPopup>> popups;
         w->popupHead()->breadthfirst([](SP<CPopup> p, void* data) { static_cast<decltype(popups)*>(data)->push_back(p); }, &popups);
         for (const auto& P : popups) {
-            if (P != w->popupHead() && P->wlSurface() && P->mapped())
+            if (P != w->popupHead() && P->wlSurface()) // also before it is mapped, to see it appear
                 SURFACE(P->wlSurface()->resource());
         }
     }
 }
 
 void CManager::tick() {
+    m_lastTick = Clock::now();
+
     // connections that died while something was still on the stack
     std::erase_if(m_connections, [](const auto& c) { return c->m_dead; });
 
     std::set<PHLWORKSPACE> spaces;
-    bool                   active = false;
     for (auto* A : agents()) {
         if (!A->m_ws)
             continue;
         spaces.insert(A->m_ws);
-        active = active || A->busy() || since(A->m_lastAction) < 3000 || since(A->m_lastCommit) < 1000;
         if (const auto GEO = A->geometry(); GEO != A->m_lastGeometry) {
             if (!A->m_lastGeometry.empty())
                 emit(A->m_ws, "geometry", GEO);
             A->m_lastGeometry = GEO;
         }
         A->repairKeyboard();
-        if (A->m_humanHere && Clock::now() > A->m_humanUntil && !A->busy()) {
-            A->m_humanHere = false;
-            emit(A->m_ws, "user", " active=0");
+        if (A->m_humanHere) {
+            if (const auto LEFT = std::chrono::duration_cast<Ms>(A->m_humanUntil - m_lastTick).count(); LEFT > 0 || A->busy())
+                wakeTick(std::max<int>(LEFT + 1, 50));
+            else {
+                A->m_humanHere = false;
+                emit(A->m_ws, "user", " active=0");
+            }
         }
     }
     for (const auto& C : m_connections) {
         if (C->m_watchWs.empty())
             continue;
-        if (const auto WS = findWorkspace(C->m_watchWs)) {
+        if (const auto WS = findWorkspace(C->m_watchWs))
             spaces.insert(WS);
-            active = true;
-        }
     }
 
     if (m_rescan) {
@@ -588,15 +615,11 @@ void CManager::tick() {
             continue;
         const auto WS = W->m_workspace;
         walkWindow(W, WS, !WS->visible() && !W->isHidden());
-        if (W->m_realPosition->isBeingAnimated() || W->m_realSize->isBeingAnimated() || W->presentation().alpha(WINDOW_ALPHA_FADE)->isBeingAnimated())
+        if (W->m_realPosition->isBeingAnimated() || W->m_realSize->isBeingAnimated() || W->presentation().alpha(WINDOW_ALPHA_FADE)->isBeingAnimated()) {
             dirty(WS);
+            wakeTick();
+        }
     }
-
-    if (spaces.empty()) {
-        m_watched.clear();
-        return;
-    }
-    m_tickTimer->updateTimeout(Ms(active ? 16 : 100));
 }
 
 // ---------------------------------------------------------------- the human
