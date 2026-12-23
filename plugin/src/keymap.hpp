@@ -22,15 +22,16 @@ namespace Offhand {
         static const std::vector<SModifier>& modifiers();
 
         // Gives as many characters from the start of the text a key as fit (at least the first).
-        // May bump generation() and take keys away from characters prepared earlier.
+        // May publish a new keymap and take keys away from characters prepared earlier.
         void                   prepare(std::u32string_view text);
         std::optional<SStroke> strokeFor(char32_t c) const;
         // "ctrl+shift+t"; throws SError
         SStroke         parseCombo(const std::string& combo) const;
         static uint32_t parseMods(const std::string& mods);
 
-        uint64_t        generation() const {
-            return m_generation;
+        // Different for every published keymap.
+        const std::string& tag() const {
+            return m_tag;
         }
         int fd() const {
             return m_fd;
@@ -56,10 +57,11 @@ namespace Offhand {
         };
         std::vector<SSpareKey>                m_spare;
         std::unordered_map<char32_t, SStroke> m_extra; // characters on spare keys
-        size_t                                m_next       = 0;
-        uint64_t                              m_generation = 0;
-        int                                   m_fd         = -1;
-        uint32_t                              m_size       = 0;
+        size_t                                m_next      = 0;
+        uint64_t                              m_published = 0;
+        std::string                           m_tag;
+        int                                   m_fd   = -1;
+        uint32_t                              m_size = 0;
     };
 
     inline std::unique_ptr<CAgentKeymap> keymap;

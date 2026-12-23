@@ -25,8 +25,9 @@ namespace Offhand::Seat {
     // keymap and modifiers of the human's keyboard
     void kbHumanKeymap(wl_client* client);
     void kbHumanMods(wl_client* client);
-    // detects that Hyprland sent the client another keymap in the meantime
-    size_t kbKeymapMark(wl_client* client);
+    // False when the agent's keymap is new, or Hyprland sent the client another one in the meantime.
+    // Works because kbAgentKeymap leaves a tag where Hyprland remembers the client's keymap.
+    bool kbHasAgentKeymap(wl_client* client);
 
     // Is the human's pointer / keyboard focus inside this client?
     bool humanPointerIn(wl_client* client);

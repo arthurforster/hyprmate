@@ -89,10 +89,8 @@ namespace Offhand {
 
         struct SKeyboard {
             WP<CWLSurfaceResource>  surf;
-            wl_client*              client     = nullptr;
-            bool                    borrowed   = false;
-            uint64_t                generation = 0;
-            size_t                  mark       = 0;
+            wl_client*              client   = nullptr;
+            bool                    borrowed = false;
             Clock::time_point       used; // last time this agent was about to type
             std::optional<uint32_t> held; // key that is down between two steps of a command
             CHyprSignalListener     destroyed;

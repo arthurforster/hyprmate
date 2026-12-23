@@ -130,7 +130,7 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
         if (m_agent)
             throw SError{"proto", "already said hello"};
         std::string name  = args.contains("name") && !args["name"].empty() ? shorten(args["name"], 40) : "agent";
-        const auto  ALL   = manager->agents();
+        auto        ALL   = manager->agents();
         const auto  TAKEN = [&](const std::string& n) { return std::ranges::any_of(ALL, [&](const auto* a) { return a->m_name == n; }); };
         if (TAKEN(name)) {
             int i = 2;

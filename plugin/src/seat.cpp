@@ -121,7 +121,10 @@ void Seat::kbMods(wl_client* client, uint32_t depressed) {
 }
 
 void Seat::kbAgentKeymap(wl_client* client) {
-    keyboards(client, [&](const auto& k) { k->m_resource->sendKeymap(WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, keymap->fd(), keymap->size()); });
+    keyboards(client, [&](const auto& k) {
+        k->m_resource->sendKeymap(WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, keymap->fd(), keymap->size());
+        k->m_lastKeymap = keymap->tag();
+    });
 }
 
 void Seat::kbHumanKeymap(wl_client* client) {
@@ -141,10 +144,10 @@ void Seat::kbHumanMods(wl_client* client) {
     keyboards(client, [&](const auto& k) { k->m_resource->sendModifiers(g_pSeatManager->nextSerial(k->m_owner.lock()), M.depressed, M.latched, M.locked, M.group); });
 }
 
-size_t Seat::kbKeymapMark(wl_client* client) {
-    size_t mark = 0;
-    keyboards(client, [&](const auto& k) { mark = mark * 31 + std::hash<std::string>{}(k->m_lastKeymap); });
-    return mark;
+bool Seat::kbHasAgentKeymap(wl_client* client) {
+    bool all = true;
+    keyboards(client, [&](const auto& k) { all = all && k->m_lastKeymap == keymap->tag(); });
+    return all;
 }
 
 bool Seat::humanPointerIn(wl_client* client) {

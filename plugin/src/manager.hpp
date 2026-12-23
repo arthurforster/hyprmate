@@ -8,11 +8,14 @@ namespace Offhand {
         CManager();
         ~CManager();
 
-        std::vector<CAgent*> agents() const;
-        CAgent*              agentForWorkspace(const PHLWORKSPACE& ws) const;
-        CAgent*              agentOnClient(wl_client* client, const CAgent* except, bool keyboard) const;
+        // Connections come and go between events only, so callers may do anything while they walk.
+        auto agents() const {
+            return m_connections | std::views::transform([](const auto& c) { return c->m_agent.get(); }) | std::views::filter([](const auto* a) { return a != nullptr; });
+        }
+        CAgent*             agentForWorkspace(const PHLWORKSPACE& ws) const;
+        CAgent*             agentOnClient(wl_client* client, const CAgent* except, bool keyboard) const;
 
-        static PHLWORKSPACE  findWorkspace(const std::string& selector);
+        static PHLWORKSPACE findWorkspace(const std::string& selector);
 
         // A window on an agent's workspace that asks for attention must not take the human there.
         // Leaves windows alone for which the user has a rule that does the same.

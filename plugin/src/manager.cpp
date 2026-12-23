@@ -183,15 +183,6 @@ void CManager::accept() {
     }
 }
 
-std::vector<CAgent*> CManager::agents() const {
-    std::vector<CAgent*> out;
-    for (const auto& C : m_connections) {
-        if (C->m_agent)
-            out.push_back(C->m_agent.get());
-    }
-    return out;
-}
-
 CAgent* CManager::agentForWorkspace(const PHLWORKSPACE& ws) const {
     if (!ws)
         return nullptr;

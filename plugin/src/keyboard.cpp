@@ -177,22 +177,16 @@ Task CAgent::ensureKeyboard() {
                     Seat::kbMods(CLIENT, 0);
                     Seat::kbLeave(g_pSeatManager->m_state.keyboardFocus.lock());
                 }
-                m_kb.generation = 0;
             }
             m_kb.client = CLIENT;
             holdKeyboard(SURF);
-            if (m_kb.generation != keymap->generation()) {
+            if (!Seat::kbHasAgentKeymap(CLIENT))
                 Seat::kbAgentKeymap(CLIENT);
-                m_kb.generation = keymap->generation();
-                m_kb.mark       = Seat::kbKeymapMark(CLIENT);
-            }
             Seat::kbEnter(SURF);
             Seat::kbMods(CLIENT, 0);
-        } else if (m_kb.generation != keymap->generation() || m_kb.mark != Seat::kbKeymapMark(CLIENT)) {
+        } else if (!Seat::kbHasAgentKeymap(CLIENT)) {
             Seat::kbAgentKeymap(CLIENT);
             Seat::kbMods(CLIENT, 0);
-            m_kb.generation = keymap->generation();
-            m_kb.mark       = Seat::kbKeymapMark(CLIENT);
         }
 
         if (!XFOCUS) {

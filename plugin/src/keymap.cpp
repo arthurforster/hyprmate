@@ -137,7 +137,7 @@ void CAgentKeymap::publish() {
     if (END != std::string::npos)
         text.insert(END + 1, extra);
 
-    // A fresh sealed file per generation: clients may still be mapping the old one.
+    // A fresh sealed file every time: clients may still be mapping the old one.
     const int FD = memfd_create("offhand-keymap", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (FD < 0)
         throw std::runtime_error("memfd_create failed");
@@ -156,7 +156,7 @@ void CAgentKeymap::publish() {
         close(m_fd);
     m_fd   = FD;
     m_size = LEN;
-    ++m_generation;
+    m_tag  = std::format("offhand {}", ++m_published);
 }
 
 void CAgentKeymap::prepare(std::u32string_view text) {
