@@ -1203,6 +1203,7 @@ def main():
     for t in chosen:
         s, start, error = Session(human), time.time(), None
         try:
+            ctl("eval", "hl.dispatch(hl.dsp.focus({ workspace = 1 }))")
             t(s)
         except unittest.SkipTest as e:
             print(f"skip  {t.__name__}: {e}")

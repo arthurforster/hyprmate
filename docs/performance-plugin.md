@@ -49,11 +49,11 @@ Median and 95th percentile in the VM, 60 rounds:
 
 | Command | Median | 95 % | Of it on purpose |
 |---|---|---|---|
-| `info` | 1.4 ms | 2.1 ms | 0 |
-| `windows` | 1.2 ms | 1.8 ms | 0 |
-| `type` (17 characters) | 5.3 ms | 6.8 ms | 0 to 3 ms |
-| `move` | 9.5 ms | 11 ms | 7 to 8 ms |
-| `click` | 20 ms | 24 ms | about 19 ms |
+| `info` | 1.2 ms | 1.9 ms | 0 |
+| `windows` | 0.9 ms | 1.2 ms | 0 |
+| `type` (17 characters) | 4.9 ms | 6.6 ms | 0 to 3 ms |
+| `move` | 9.3 ms | 10 ms | 7 to 8 ms |
+| `click` | 20 ms | 21 ms | about 19 ms |
 
 The waits on purpose give programs the chance to notice the pointer before the button goes down, as they
 would with a hand. `key` and `scroll` came right after commands that made the terminal draw, so they
