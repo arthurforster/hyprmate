@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <ranges>
 #include <sstream>
 #include <sys/socket.h>
@@ -630,25 +631,45 @@ void CManager::onHumanInput(bool keyboard, std::optional<uint32_t> key) {
 
 // ---------------------------------------------------------------- windows of agents
 
+struct SProcess {
+    pid_t    parent = 0;
+    uint64_t start  = 0; // clock ticks since boot
+};
+
+static std::optional<SProcess> readProcess(pid_t pid) {
+    std::ifstream f(std::format("/proc/{}/stat", pid));
+    std::string   line;
+    if (!std::getline(f, line))
+        return std::nullopt;
+    const auto CLOSE = line.rfind(')');
+    if (CLOSE == std::string::npos)
+        return std::nullopt;
+    std::stringstream        ss(line.substr(CLOSE + 1));
+    std::vector<std::string> fields{std::istream_iterator<std::string>(ss), {}};
+    if (fields.size() < 20)
+        return std::nullopt;
+    return SProcess{static_cast<pid_t>(std::atoi(fields[1].c_str())), std::strtoull(fields[19].c_str(), nullptr, 10)};
+}
+
 static bool descendsFrom(pid_t pid, const std::set<pid_t>& roots) {
     if (roots.empty())
         return false;
     for (int depth = 0; pid > 1 && depth < 16; ++depth) {
         if (roots.contains(pid))
             return true;
-        std::ifstream f(std::format("/proc/{}/stat", pid));
-        std::string   line;
-        if (!std::getline(f, line))
+        const auto P = readProcess(pid);
+        if (!P)
             return false;
-        const auto        CLOSE = line.rfind(')');
-        std::stringstream ss(CLOSE == std::string::npos ? "" : line.substr(CLOSE + 1));
-        char              state;
-        pid_t             ppid = 0;
-        if (!(ss >> state >> ppid))
-            return false;
-        pid = ppid;
+        pid = P->parent;
     }
     return false;
+}
+
+static int64_t processAgeMs(pid_t pid) {
+    const auto P = readProcess(pid);
+    timespec   ts{};
+    clock_gettime(CLOCK_BOOTTIME, &ts);
+    return P ? ts.tv_sec * 1000 + ts.tv_nsec / 1000000 - static_cast<int64_t>(P->start * 1000 / sysconf(_SC_CLK_TCK)) : 0;
 }
 
 // Which agent caused this window? `full`: class and parent are known already.
@@ -680,13 +701,17 @@ CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
     if (best || !full)
         return best;
 
+    // A single-instance program (terminal servers, browsers) got our start request and opens the
+    // window from a process that ran before. A window of a new process is the human's.
     std::string cls = w->backend().metadata().appID;
     std::ranges::transform(cls, cls.begin(), [](unsigned char c) { return std::tolower(c); });
     for (auto* A : agents()) {
-        if (!A->m_ws || HUMAN || A->m_spawnStem.size() < 3 || since(A->m_spawnAt) > 15000 || cls.empty())
+        const auto AGO = since(A->m_spawnAt);
+        if (!A->m_ws || HUMAN || A->m_spawnStem.empty() || AGO > 15000 || processAgeMs(PID) < AGO)
             continue;
         const auto SHORT = A->m_spawnStem.substr(0, A->m_spawnStem.find('-'));
-        if (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)))
+        const bool NAMED = !cls.empty() && (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)));
+        if (NAMED || AGO < 6000)
             return A;
     }
     return nullptr;
@@ -706,6 +731,7 @@ void CManager::onWindowOpenEarly(PHLWINDOW w) {
     w->m_monitor   = A->m_ws->m_monitor;
     w->m_state |= WINDOW_STATE_NO_INITIAL_FOCUS;
     m_adopted.insert(w.get());
+    A->m_spawnStem.clear(); // this request is answered
 }
 
 void CManager::onWindowOpenLate(PHLWINDOW w) {
@@ -718,7 +744,7 @@ void CManager::onWindowOpenLate(PHLWINDOW w) {
             w->presentation().alpha(WINDOW_ALPHA_FULLSCREEN)->setValueAndWarp(1.F);
             w->updateFullscreenInputState();
         }
-        if (A && !w->backend().traits().overrideRedirect && !A->m_kbWin)
+        if (A && !w->backend().traits().overrideRedirect)
             A->m_kbWin = w;
     }
     if (w->m_workspace) {

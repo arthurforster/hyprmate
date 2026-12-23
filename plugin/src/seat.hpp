@@ -6,7 +6,11 @@
 // state. Hyprland keeps believing that only the human's device has focus; everything the
 // human's focus needs to survive that is in CAgent (borrowing) and CManager (handing back).
 namespace HP::Seat {
-    void ptrEnter(SP<CWLSurfaceResource> surf, const Vector2D& local, bool human = false);
+    // Time stamp of the next events; 0 = now. Keeps a double click a double click even when the
+    // machine is too busy to send it at the right pace.
+    inline uint32_t timeOverride = 0;
+
+    void            ptrEnter(SP<CWLSurfaceResource> surf, const Vector2D& local, bool human = false);
     void ptrLeave(SP<CWLSurfaceResource> surf);
     void ptrMotion(wl_client* client, const Vector2D& local);
     void ptrButton(wl_client* client, uint32_t button, bool pressed);

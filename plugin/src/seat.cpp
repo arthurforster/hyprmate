@@ -7,6 +7,10 @@ constexpr double NOTCH = 15.0; // what libinput reports for one wheel click
 
 static std::deque<uint32_t> agentSerials;
 
+static uint32_t timeStamp() {
+    return Seat::timeOverride ? Seat::timeOverride : nowMs();
+}
+
 static uint32_t agentSerial(SP<CWLSeatResource> seat, bool enter = false) {
     const auto S = g_pSeatManager->nextSerial(seat, enter);
     agentSerials.push_back(S);
@@ -56,12 +60,12 @@ void Seat::ptrLeave(SP<CWLSurfaceResource> surf) {
 }
 
 void Seat::ptrMotion(wl_client* client, const Vector2D& local) {
-    pointers(client, [&](const auto& p) { p->m_resource->sendMotion(nowMs(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y)); });
+    pointers(client, [&](const auto& p) { p->m_resource->sendMotion(timeStamp(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y)); });
 }
 
 void Seat::ptrButton(wl_client* client, uint32_t button, bool pressed) {
     pointers(client, [&](const auto& p) {
-        p->m_resource->sendButton(agentSerial(p->m_owner.lock()), nowMs(), button, pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
+        p->m_resource->sendButton(agentSerial(p->m_owner.lock()), timeStamp(), button, pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
     });
 }
 
@@ -76,7 +80,7 @@ void Seat::ptrAxis(wl_client* client, wl_pointer_axis axis, double notches) {
             p->m_resource->sendAxisValue120(axis, static_cast<int32_t>(std::lround(notches * 120)));
         else if (V >= 5 && std::abs(notches) >= 1)
             p->m_resource->sendAxisDiscrete(axis, static_cast<int32_t>(std::lround(notches)));
-        p->m_resource->sendAxis(nowMs(), axis, wl_fixed_from_double(notches * NOTCH));
+        p->m_resource->sendAxis(timeStamp(), axis, wl_fixed_from_double(notches * NOTCH));
     });
 }
 

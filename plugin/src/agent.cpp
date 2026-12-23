@@ -544,7 +544,8 @@ Task CAgent::doClick(const Args& a) {
     const auto MODS   = argMods(a);
     const int  COUNT  = std::clamp<int>(argNum(a, "count", 1), 1, 3);
 
-    co_await   hover(TO);
+    co_await       hover(TO);
+    const uint32_t BASE = nowMs();
     for (int i = 0; i < COUNT; ++i) {
         auto t = hit(TO);
         if (!t.surf)
@@ -557,12 +558,16 @@ Task CAgent::doClick(const Args& a) {
             throw SError{"nowindow", "the window disappeared"};
         pointTo(t);
         changeMods(m_mods, MODS);
+        Seat::timeOverride = COUNT > 1 ? BASE + i * 60 : 0;
         press(BUTTON, t);
+        Seat::timeOverride = 0;
         // In a client shared with the human the click must be over before their mouse moves.
         if (!m_ptr.borrowed) {
             co_await sleep(10);
         }
+        Seat::timeOverride = COUNT > 1 ? BASE + i * 60 + 20 : 0;
         unpress(BUTTON);
+        Seat::timeOverride = 0;
         changeMods(m_mods, 0);
         if (i + 1 < COUNT)
             co_await sleep(30);
