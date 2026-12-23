@@ -427,7 +427,9 @@ Task CAgent::doKey(const Args& a) {
         } else
             sendStroke(S.code, S.mods);
         releaseKeys();
-        if (const auto SURF = m_kb.surf.lock(); CLOSES && SURF && !SURF->m_subsurfaces.empty())
+        // Only visible ones: foot has a subsurface that it never shows.
+        const auto VISIBLE = [](const auto& s) { return s && s->m_surface && s->m_surface->m_mapped; };
+        if (const auto SURF = m_kb.surf.lock(); CLOSES && SURF && std::ranges::any_of(SURF->m_subsurfaces, VISIBLE))
             m_innerMenuAt = Clock::now();
         manager->startFrames();
         co_await sleep(5);

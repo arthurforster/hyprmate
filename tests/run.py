@@ -1280,6 +1280,8 @@ class HyprlandLog:
 
 
 def main():
+    if unknown := set(sys.argv[1:]) - {t.__name__ for t in TESTS}:
+        sys.exit(f"no such test: {', '.join(sorted(unknown))}")
     chosen = [t for t in TESTS if not sys.argv[1:] or t.__name__ in sys.argv[1:]]
     # A terminal that hangs for a moment catches up on key repeats before it sees that the key was released.
     key_repeat(0)

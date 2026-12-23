@@ -59,7 +59,7 @@ Median and 95th percentile in the VM, 60 rounds:
 The waits on purpose give programs the chance to notice the pointer before the button goes down, as they
 would with a hand. Browsers ignore the pointer until a drop-down list is gone and for a moment longer, so the
 pointer waits for that too: until 0.1 s after a popup has closed, and 0.25 s after Return, Escape or Space in
-windows with subsurfaces, such as Firefox, where nothing tells whether a list was open. Other windows no longer
+windows with visible subsurfaces, such as Firefox, where nothing tells whether a list was open. Other windows no longer
 wait: the hardware report showed 267 ms for `scroll` in a terminal for this reason. `key` and `scroll` came right after commands that made the terminal draw, so they
 mostly measured the slow drawing of the VM and are left out.
 

@@ -35,9 +35,11 @@ start() {
   [[ $(id -un) == "$user" ]] || { echo "Only for the user $user, never in your own session." >&2; exit 1; }
   rm -rf "${report:?}"/*
   export HYPRMATE_TESTS="$*"
+  local began
+  began=$(date +%s)
   # Not with start-hyprland: it would start another session after a crash.
   Hyprland --config "$dir/hardware.lua" &>"$report/hyprland-output.txt" || true
-  cp ~/.cache/hyprland/hyprlandCrashReport*.txt "$report/" 2>/dev/null || true
+  find ~/.cache/hyprland -name 'hyprlandCrashReport*.txt' -newermt "@$began" -exec cp {} "$report/" \; 2>/dev/null || true
   chmod -R a+rX "$report"
   [[ ! -s $report/console.txt ]] || echo "INVALID: another console was in front for a while. Please start again and stay here."
   echo "Done. Log out with 'exit' and go back with Ctrl+Alt+F1 or F2. The report is in $report"

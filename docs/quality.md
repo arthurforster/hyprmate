@@ -11,18 +11,18 @@ processor. The human was simulated with a virtual mouse and keyboard of its own.
 | # | Round | Tools | Result |
 |---|---|---|---|
 | 1 | Static analysis | gcc `-Wall -Wextra -Werror`, clang-tidy, cppcheck, clippy, ruff, shellcheck, actionlint, namcap | no findings left |
-| 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 47 of 47; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
-| 3 | End to end | `tests/run.py`: human and agents at the same time | 39 of 39 |
+| 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 49 of 49; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
+| 3 | End to end | `tests/run.py`: human and agents at the same time | 40 of 40 |
 | 4 | Real programs | GTK 4, Qt 6, Chromium, Firefox, XWayland, foot, hyprlock | all pass, part of round 3 |
-| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 39 tests, no report |
+| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 40 tests, no report |
 | 6 | Random input | malformed commands from 40 seeds, with the sanitizers | no crash, no report |
 | 7 | Endurance | three agents and a human at once, 25 minutes, about 1 500 random commands | nothing unexpected; open files 93 before and after; Hyprland's private memory grew from 101 to 116 MB in the first minutes, then stayed between 112 and 120 MB |
 | 8 | Performance | perf, callgrind, heaptrack, strace, time per command | [plugin](performance-plugin.md), [driver](performance-driver.md) |
 | 9 | Security | review of the attack surface, cargo-deny (advisories, licences), gitleaks over the whole history | findings fixed; no known vulnerable dependency, no secret |
 | 10 | Independent reviews, installation | three reviews by reviewers who had not written the code; package built from a fresh clone, installed and tested | findings fixed, see below; five tests with the installed package pass |
 
-Rounds 1 to 6 were repeated after the last change to the code. Round 7 ran before the changes that followed the
-third review.
+Rounds 1 to 6 were repeated after the changes that followed the first run on a real computer; the coverage was
+not measured again. Round 7 ran before the changes that followed the third review.
 
 The code, the tests and the reviews were made by AI agents.
 
@@ -58,9 +58,10 @@ and a monitor at scale 1.6, passed 36 of 39 tests, without a crash. What became 
   the keyboard of the session, but in the virtual machine Chromium does not ask for a grab. The next run keeps
   Hyprland's log for it.
 
-The measurements led to two improvements: recording costs about half as much, and `scroll` no longer waits
-0.25 s for menus in programs that have none. While testing that, clicks turned out to get lost directly after a
-choice in a drop-down list of Chromium on a slow machine. The pointer now waits until the list is gone.
+The measurements led to two improvements: recording costs about half as much, and `scroll` after Return takes
+11 ms instead of 255 ms in a terminal, because it no longer waits for menus there. While testing that, clicks
+turned out to get lost directly after a choice in a drop-down list of Chromium on a slow machine. The pointer now
+waits until the list is gone.
 
 ## What is not checked
 
