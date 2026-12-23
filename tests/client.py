@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Minimal client for the plugin socket (docs/protocol.md), also usable by hand:
 
-    client.py [-n NAME] 'claim ws=2' "type text='hello world'" 'sleep 1' windows
+client.py [-n NAME] 'claim ws=2' "type text='hello world'" 'sleep 1' windows
 """
+
 import os
 import re
 import socket

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """GTK 4 window that writes every input it receives to a file, one JSON object per line.
 
-    app.py LOGFILE [app-id] [windows]
+app.py LOGFILE [app-id] [windows]
 """
+
 import json
 import sys
 
@@ -11,7 +12,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-LOG = open(sys.argv[1], "a", buffering=1, encoding="utf-8")
+LOG = open(sys.argv[1], "a", buffering=1, encoding="utf-8")  # noqa: SIM115 - open as long as the program runs
 APP_ID = sys.argv[2] if len(sys.argv) > 2 else "test.app"
 WINDOWS = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 
@@ -55,7 +56,12 @@ def window(app, n):
     area = Gtk.DrawingArea(vexpand=True, hexpand=True)
     box.append(area)
     click = Gtk.GestureClick(button=0)
-    click.connect("pressed", lambda g, count, x, y: log("press", button=g.get_current_button(), count=count, x=x, y=y, state=int(g.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK)))
+
+    def pressed(gesture, count, x, y):
+        ctrl = bool(gesture.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK)
+        log("press", button=gesture.get_current_button(), count=count, x=x, y=y, ctrl=ctrl)
+
+    click.connect("pressed", pressed)
     click.connect("released", lambda g, count, x, y: log("release", button=g.get_current_button()))
     area.add_controller(click)
     motion = Gtk.EventControllerMotion()
@@ -77,7 +83,7 @@ def window(app, n):
         ox, oy = win.get_surface_transform()
         centres = {}
         for name, w in (("button", button), ("menu", menu_button), ("entry", entry), ("scale", scale), ("area", area)):
-            ok, b = w.compute_bounds(win)
+            _, b = w.compute_bounds(win)
             centres[name] = [ox + b.get_x() + b.get_width() / 2, oy + b.get_y() + b.get_height() / 2, b.get_width()]
         if centres != last:
             last.clear()
