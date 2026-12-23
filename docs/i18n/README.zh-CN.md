@@ -1,6 +1,6 @@
-# Offhand
+# Hyprmate
 
-Offhand 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会话中拥有自己的鼠标、自己的键盘和实时画面，每个智能体各用一个工作区。你的鼠标、键盘和焦点始终归你：智能体在别处点击和打字时，你可以照常工作。
+Hyprmate 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会话中拥有自己的鼠标、自己的键盘和实时画面，每个智能体各用一个工作区。你的鼠标、键盘和焦点始终归你：智能体在别处点击和打字时，你可以照常工作。
 
 [English](../../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) ·
 [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) ·
@@ -19,13 +19,13 @@ Offhand 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会�
 - 主动让位：如果你自己使用了某个智能体的工作区，它会等你用完再继续
 - 在屏幕上用方框、圆圈或箭头为你指出内容
 - 一键停止所有智能体
-- 在窗口中实时显示某个工作区（`offhand view`）、录制它（`offhand record`）或保存截图（`offhand shot`）
+- 在窗口中实时显示某个工作区（`hyprmate view`）、录制它（`hyprmate record`）或保存截图（`hyprmate shot`）
 
-它由一个 Hyprland 插件和一个程序 `offhand` 组成。后者是一个 [MCP](https://modelcontextprotocol.io) 服务器，可用于 Claude Code 和其他任何 MCP 客户端。
+它由一个 Hyprland 插件和一个程序 `hyprmate` 组成。后者是一个 [MCP](https://modelcontextprotocol.io) 服务器，可用于 Claude Code 和其他任何 MCP 客户端。
 
 ## 与其他方式的比较
 
-| | Offhand | 输入工具（ydotool、wtype） | 嵌套合成器或虚拟机 |
+| | Hyprmate | 输入工具（ydotool、wtype） | 嵌套合成器或虚拟机 |
 |---|---|---|---|
 | 你可以同时继续工作 | 是 | 否，它们操作的是你的指针或你当前聚焦的窗口 | 是 |
 | 能使用你已打开的窗口和登录状态 | 是 | 是 | 否，程序需要另外启动 |
@@ -38,7 +38,7 @@ Offhand 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会�
 
 - Hyprland **0.57.2**，必须正好是这个版本
 - Arch Linux、CachyOS 或其他发行版，需要有编译器、Rust 1.88 或更新版本以及 Hyprland 头文件
-- `ffmpeg`，仅 `offhand record` 需要
+- `ffmpeg`，仅 `hyprmate record` 需要
 
 ## 安装
 
@@ -50,15 +50,15 @@ Offhand 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会�
 
 ```sh
 sudo pacman -S --needed base-devel git
-git clone https://github.com/arthurforster/hyprpointer.git offhand
-cd offhand/packaging
+git clone https://github.com/arthurforster/Hyprmate.git hyprmate
+cd hyprmate/packaging
 makepkg -si
 ```
 
 然后把下面这一行加入你的 Hyprland 配置文件 `~/.config/hypr/hyprland.lua`。保存文件后插件会立即加载，以后每次登录时也会加载。
 
 ```lua
-hl.plugin.load("/usr/lib/offhand/offhand.so")
+hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
 ```
 
 ### 使用 hyprpm
@@ -66,9 +66,9 @@ hl.plugin.load("/usr/lib/offhand/offhand.so")
 ```sh
 sudo pacman -S --needed base-devel git rust hyprpm
 hyprpm update
-hyprpm add https://github.com/arthurforster/hyprpointer
-hyprpm enable offhand
-cargo install --locked --git https://github.com/arthurforster/hyprpointer offhand
+hyprpm add https://github.com/arthurforster/Hyprmate
+hyprpm enable hyprmate
+cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
 `cargo` 会把程序安装到 `~/.cargo/bin`，该目录必须在你的 `PATH` 中。要在每次登录时加载插件，请在 `~/.config/hypr/hyprland.lua` 中加入：
@@ -80,7 +80,7 @@ hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
 ### 检查
 
 ```sh
-offhand doctor
+hyprmate doctor
 ```
 
 它会列出所有缺少的东西以及解决办法。
@@ -92,41 +92,41 @@ offhand doctor
 - 软件包：在克隆的目录中运行 `git pull`，然后在 `packaging` 中运行 `makepkg -Cfsi`
 - hyprpm：`hyprpm update`
 
-然后注销并重新登录。如果新版 Hyprland 改动了插件所用到的部分，构建会一直失败，直到 Offhand 发布新版本。
+然后注销并重新登录。如果新版 Hyprland 改动了插件所用到的部分，构建会一直失败，直到 Hyprmate 发布新版本。
 
 ## 接入
 
 Claude Code，对你的所有项目生效：
 
 ```sh
-claude mcp add --scope user offhand -- offhand mcp
+claude mcp add --scope user hyprmate -- hyprmate mcp
 ```
 
-其他任何 MCP 客户端：将 `offhand mcp` 作为 stdio 服务器启动。
+其他任何 MCP 客户端：将 `hyprmate mcp` 作为 stdio 服务器启动。
 
 ## 初次使用
 
 新开一个 Claude Code 会话，然后提出要求：
 
-> 用 offhand 在一个空工作区里打开文本编辑器，写一首短诗，然后给我看结果。
+> 用 hyprmate 在一个空工作区里打开文本编辑器，写一首短诗，然后给我看结果。
 
 > 看看工作区 2 里打开的窗口，告诉我上面写了什么。
 
-Claude Code 每次使用工具前都会询问，直到你允许为止。想旁观的话，可以在终端中运行 `offhand view`，或者直接切换到那个工作区。
+Claude Code 每次使用工具前都会询问，直到你允许为止。想旁观的话，可以在终端中运行 `hyprmate view`，或者直接切换到那个工作区。
 
 要上网时，请让每个智能体使用自己单独的浏览器配置文件，否则网页可能会在你正在使用的浏览器中打开：
 
-> 用 offhand 在一个空工作区里启动 `chromium --user-data-dir=$HOME/.local/share/offhand/chromium`，查一下天气。
+> 用 hyprmate 在一个空工作区里启动 `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium`，查一下天气。
 
 ## 停止键
 
 把下面这一行加入 `~/.config/hypr/hyprland.lua`。按下该快捷键会立即停止所有智能体，并松开它们按住的一切；再按一次则允许它们继续。
 
 ```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.offhand.toggle() end)
+hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
 ```
 
-此外还有 `hl.plugin.offhand.stop()` 和 `hl.plugin.offhand.resume()`，在终端中则可以使用 `offhand stop` 和 `offhand resume`。智能体已经启动的程序会继续运行。
+此外还有 `hl.plugin.hyprmate.stop()` 和 `hl.plugin.hyprmate.resume()`，在终端中则可以使用 `hyprmate stop` 和 `hyprmate resume`。智能体已经启动的程序会继续运行。
 
 Hyprland 0.57 不再读取旧的 `hyprland.conf`，因此只有 Lua 写法。
 
@@ -135,8 +135,8 @@ Hyprland 0.57 不再读取旧的 `hyprland.conf`，因此只有 Lua 写法。
 插件选项写在 `hyprland.lua` 中，以下为默认值：
 
 ```lua
-if hl.plugin.offhand then
-    hl.config({ plugin = { offhand = {
+if hl.plugin.hyprmate then
+    hl.config({ plugin = { hyprmate = {
         glide_ms    = 140,  -- 可见的智能体指针滑过 600 px 所用的时间，0 = 直接跳到目标位置
         grace_ms    = 1200, -- 你使用智能体的工作区之后，它等待多久
         show_cursor = 1,    -- 绘制智能体的指针
@@ -149,23 +149,23 @@ end
 如果你启用了 `ecosystem.enforce_permissions`，插件和截图都需要相应的规则（如果使用 hyprpm 和 cargo，请调整路径），并且需要重启 Hyprland：
 
 ```lua
-hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
-hl.permission("/usr/bin/offhand", "screencopy", "allow")
+hl.permission("/usr/lib/hyprmate/hyprmate.so", "plugin", "allow")
+hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 ```
 
-加入第二条规则后，你的用户下的任何程序都可以通过启动 `offhand` 截取屏幕，而 Hyprland 不会询问你。
+加入第二条规则后，你的用户下的任何程序都可以通过启动 `hyprmate` 截取屏幕，而 Hyprland 不会询问你。
 
-`offhand mcp` 支持 `--max-edge N`（截图最长边，默认 1568，0 = 原始大小）、`--quality N`（JPEG 质量，默认 80）和 `--everything`（截图中包含壁纸、状态栏和通知）。截图越小，消耗的 token 越少。`offhand --help` 会列出所有命令。
+`hyprmate mcp` 支持 `--max-edge N`（截图最长边，默认 1568，0 = 原始大小）、`--quality N`（JPEG 质量，默认 80）和 `--everything`（截图中包含壁纸、状态栏和通知）。截图越小，消耗的 token 越少。`hyprmate --help` 会列出所有命令。
 
 ## 工作原理
 
 ```mermaid
 flowchart LR
     You([你的鼠标和键盘]) --> Yours[你的窗口]
-    Agent[Claude Code 或其他 MCP 客户端] <-->|MCP| Driver[offhand mcp]
+    Agent[Claude Code 或其他 MCP 客户端] <-->|MCP| Driver[hyprmate mcp]
     subgraph Hyprland
         Yours
-        Plugin[Offhand 插件] -->|自己的指针和键盘| Theirs[智能体工作区中的窗口]
+        Plugin[Hyprmate 插件] -->|自己的指针和键盘| Theirs[智能体工作区中的窗口]
     end
     Driver -->|Unix 套接字| Plugin
     Theirs -->|截图| Driver
@@ -181,13 +181,13 @@ flowchart LR
 - **你和智能体使用同一个程序**：如果两个窗口属于同一个进程，你移动鼠标时，智能体那边的悬停效果就会消失，而且你们可能共用一个剪贴板。使用各自独立的浏览器配置文件可以避免这种情况。
 - **显示器必须开启**。如果显示器已关闭（DPMS），就没有截图。
 - **已锁定的会话**：智能体无法使用。
-- **速度**：大部分时间花在 AI 模型的思考上，而不是 Offhand 上。模型得到的是单张截图，实时视频是给人看的。Offhand 自身的开销有实测数据，分别见[插件](../performance-plugin.md)和[程序](../performance-driver.md)（英文）。
+- **速度**：大部分时间花在 AI 模型的思考上，而不是 Hyprmate 上。模型得到的是单张截图，实时视频是给人看的。Hyprmate 自身的开销有实测数据，分别见[插件](../performance-plugin.md)和[程序](../performance-driver.md)（英文）。
 
 ## 安全
 
-- **智能体以你的身份行事**。它可以用你的权限启动任何程序，也能访问你的程序所能访问的一切。Offhand 不是沙箱。对于你不信任的任务，请使用虚拟机或单独的用户账户。
-- **截图会离开你的电脑**。智能体工作区的截图、窗口标题和输入的文字都会发送给你的 AI 服务提供商。Offhand 本身不会建立任何网络连接。
-- **屏幕上的文字可能会试图向智能体下达指令**。Offhand 会告诉模型把这些文字当作数据处理，但这无法保证一定有效。请谨慎对待网站和邮件，并让你的 MCP 客户端的确认提示保持开启。
+- **智能体以你的身份行事**。它可以用你的权限启动任何程序，也能访问你的程序所能访问的一切。Hyprmate 不是沙箱。对于你不信任的任务，请使用虚拟机或单独的用户账户。
+- **截图会离开你的电脑**。智能体工作区的截图、窗口标题和输入的文字都会发送给你的 AI 服务提供商。Hyprmate 本身不会建立任何网络连接。
+- **屏幕上的文字可能会试图向智能体下达指令**。Hyprmate 会告诉模型把这些文字当作数据处理，但这无法保证一定有效。请谨慎对待网站和邮件，并让你的 MCP 客户端的确认提示保持开启。
 - **插件在 Hyprland 内部运行**。插件中的 bug 可能导致你的会话崩溃。
 - **控制套接字**只对你的用户开放（权限 0600）。你的用户运行的任何程序都可以使用它。
 

@@ -1,9 +1,0 @@
-[Trigger]
-Operation = Upgrade
-Type = Package
-Target = hyprland
-
-[Action]
-Description = Reminding of the Offhand plugin...
-When = PostTransaction
-Exec = /usr/bin/echo "offhand: Hyprland was updated. Rebuild the offhand package, otherwise its plugin may not load after your next login."

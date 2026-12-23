@@ -1,8 +1,8 @@
-# offhand control protocol (version 1)
+# hyprmate control protocol (version 1)
 
 The compositor plugin listens on a Unix stream socket:
 
-    $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.offhand.sock   (mode 0600)
+    $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.hyprmate.sock   (mode 0600)
 
 **One connection is one agent.** The agent appears on `hello`, and disappears
 (buttons released, focus handed back, workspace released) when the connection closes.

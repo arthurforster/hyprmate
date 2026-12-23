@@ -38,7 +38,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::Unreachable(e) => write!(f, "the offhand plugin is not reachable ({e}). Run `offhand doctor` in a terminal, it says what to fix."),
+            Error::Unreachable(e) => write!(f, "the hyprmate plugin is not reachable ({e}). Run `hyprmate doctor` in a terminal, it says what to fix."),
             Error::Closed => write!(f, "the plugin closed the connection (reloaded or Hyprland stopped)"),
             Error::Timeout(c) => write!(f, "the plugin did not answer '{c}' in time"),
             Error::NotSent(e) => f.write_str(e),
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_closes_the_connection() {
-        let path = std::env::temp_dir().join(format!("offhand-plugin-{}.sock", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hyprmate-plugin-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).unwrap();
         for _ in 0..200 {

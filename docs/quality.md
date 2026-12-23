@@ -1,6 +1,6 @@
 # Quality
 
-How Offhand 0.1.0 was checked before it was published, what that found, and what is still open. How to
+How Hyprmate 0.1.0 was checked before it was published, what that found, and what is still open. How to
 repeat the tests is described in [testing.md](testing.md).
 
 **Where:** an emulated x86-64 virtual machine with Arch Linux, Hyprland 0.57.2 and graphics rendered by the
@@ -50,11 +50,11 @@ The more interesting mistakes, all fixed and most of them with a test:
   pictures in time: Hyprland itself needed seconds to answer. The tests that need no picture pass with them.
 - Installation with **hyprpm**. The package and the plain build are tested.
 - **Input methods** (fcitx, ibus), touch screens and tablets together with an agent.
-- A real **Claude Code** as the MCP client. The tests speak the same protocol to `offhand mcp`.
+- A real **Claude Code** as the MCP client. The tests speak the same protocol to `hyprmate mcp`.
 
 ## Known gaps
 
 - If the human changes to a workspace at the very moment an agent claims it, the agent learns that it is in
   use only with the next event.
 - A picture that is already being taken when the human presses stop is still delivered.
-- The window of `offhand view` is tested end to end only, not with unit tests.
+- The window of `hyprmate view` is tested end to end only, not with unit tests.

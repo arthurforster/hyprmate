@@ -48,7 +48,7 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 
-namespace Offhand {
+namespace Hyprmate {
     inline HANDLE handle = nullptr;
 
     using Clock = std::chrono::steady_clock;
@@ -78,8 +78,8 @@ namespace Offhand {
     void guarded(F&& f) noexcept {
         try {
             f();
-        } catch (const std::exception& e) { LOG(Log::ERR, "[offhand] {}", e.what()); } catch (...) {
-            LOG(Log::ERR, "[offhand] unknown exception");
+        } catch (const std::exception& e) { LOG(Log::ERR, "[hyprmate] {}", e.what()); } catch (...) {
+            LOG(Log::ERR, "[hyprmate] unknown exception");
         }
     }
 

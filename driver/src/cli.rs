@@ -12,23 +12,23 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 const HELP: &str = "\
-offhand - AI agents with their own mouse and keyboard in your Hyprland session
+hyprmate - AI agents with their own mouse and keyboard in your Hyprland session
 
-  offhand mcp                          MCP server on stdin/stdout, for Claude Code:
-                                           claude mcp add offhand -- offhand mcp
+  hyprmate mcp                          MCP server on stdin/stdout, for Claude Code:
+                                            claude mcp add hyprmate -- hyprmate mcp
       --max-edge N     longest side of returned pictures (default 1568, 0 = full size)
       --quality N      JPEG quality 1-100 (default 80)
-  offhand view [WORKSPACE | --agent NAME] [--fps N]
-                                           live window of a workspace, only watching; q or Esc closes
-  offhand record WORKSPACE -o FILE.mp4 [--fps N] [--seconds N]
-  offhand shot WORKSPACE [-o FILE.png | -o -]
-  offhand status                       agents and what they are doing
-  offhand stop | resume                halt all agents at once | let them continue
-  offhand doctor                       check the installation
+  hyprmate view [WORKSPACE | --agent NAME] [--fps N]
+                                        live window of a workspace, only watching; q or Esc closes
+  hyprmate record WORKSPACE -o FILE.mp4 [--fps N] [--seconds N]
+  hyprmate shot WORKSPACE [-o FILE.png | -o -]
+  hyprmate status                       agents and what they are doing
+  hyprmate stop | resume                halt all agents at once | let them continue
+  hyprmate doctor                       check the installation
 
   view, record, shot and mcp also take --everything: with wallpaper, bars and notifications.
   WORKSPACE: 2, web, name:web, special:ai
-  Environment: OFFHAND_MAX_EDGE, OFFHAND_QUALITY, OFFHAND_FPS
+  Environment: HYPRMATE_MAX_EDGE, HYPRMATE_QUALITY, HYPRMATE_FPS
 ";
 
 /// Splits arguments into flags with a value, switches and the rest.
@@ -53,7 +53,7 @@ impl Args {
             } else if switches.contains(&flag) {
                 out.switches.push(flag.to_string());
             } else if a.starts_with('-') && a.len() > 1 {
-                return Err(format!("unknown option {a}, see offhand --help"));
+                return Err(format!("unknown option {a}, see hyprmate --help"));
             } else {
                 out.rest.push(a.clone());
             }
@@ -99,7 +99,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(e) => {
-            eprintln!("offhand: {e}");
+            eprintln!("hyprmate: {e}");
             ExitCode::FAILURE
         }
     }
@@ -110,14 +110,14 @@ fn dispatch(command: &str, rest: &[String]) -> Result<bool, String> {
     match command {
         "mcp" => {
             let a = Args::parse(rest, &["--max-edge", "--quality"], EVERYTHING)?;
-            let max_edge = a.number("--max-edge", "OFFHAND_MAX_EDGE", 1568)?;
-            let quality = a.number("--quality", "OFFHAND_QUALITY", 80u8)?.clamp(1, 100);
+            let max_edge = a.number("--max-edge", "HYPRMATE_MAX_EDGE", 1568)?;
+            let quality = a.number("--quality", "HYPRMATE_QUALITY", 80u8)?.clamp(1, 100);
             mcp::serve(Config { max_edge, quality, mode: a.mode() });
         }
         "view" => {
             let a = Args::parse(rest, &["--agent", "--fps"], EVERYTHING)?;
             let instance = Instance::find()?;
-            let fps = a.positive("--fps", "OFFHAND_FPS", 30.0)?;
+            let fps = a.positive("--fps", "HYPRMATE_FPS", 30.0)?;
             let (workspace, agent) = match a.get("--agent") {
                 Some(name) => (agent_workspace(&instance, name)?, Some(name.to_string())),
                 None if a.rest.is_empty() => some_workspace(&instance)?,
@@ -131,7 +131,7 @@ fn dispatch(command: &str, rest: &[String]) -> Result<bool, String> {
             let options = record::Options {
                 workspace: a.only()?.to_string(),
                 output: PathBuf::from(output),
-                fps: a.number("--fps", "OFFHAND_FPS", 30u32)?.clamp(1, 240),
+                fps: a.number("--fps", "HYPRMATE_FPS", 30u32)?.clamp(1, 240),
                 seconds: a.get("--seconds").map(|_| a.positive("--seconds", "", 0.0)).transpose()?,
                 mode: a.mode(),
             };
@@ -140,22 +140,22 @@ fn dispatch(command: &str, rest: &[String]) -> Result<bool, String> {
         "shot" => {
             let a = Args::parse(rest, &["-o", "--output"], EVERYTHING)?;
             let ws = Instance::find()?.workspace(a.only()?)?;
-            let default = format!("offhand-{}.png", ws.name.replace(['/', ':'], "-"));
+            let default = format!("hyprmate-{}.png", ws.name.replace(['/', ':'], "-"));
             shot(ws, a.get("-o").or(a.get("--output")).unwrap_or(&default), a.mode())?;
         }
         "status" => print!("{}", format_status(&ask_plugin("status")?)),
         "stop" => {
             ask_plugin("stop")?;
-            println!("All agents are stopped. `offhand resume` lets them continue.");
+            println!("All agents are stopped. `hyprmate resume` lets them continue.");
         }
         "resume" => {
             ask_plugin("resume")?;
             println!("Agents may work again.");
         }
         "doctor" => return Ok(doctor::run()),
-        "version" | "--version" | "-V" => println!("offhand {}", env!("CARGO_PKG_VERSION")),
+        "version" | "--version" | "-V" => println!("hyprmate {}", env!("CARGO_PKG_VERSION")),
         "help" | "--help" | "-h" => print!("{HELP}"),
-        other => return Err(format!("unknown command '{other}', see offhand --help")),
+        other => return Err(format!("unknown command '{other}', see hyprmate --help")),
     }
     Ok(true)
 }
@@ -171,7 +171,7 @@ fn ask_plugin(command: &str) -> Result<Reply, String> {
 pub fn format_status(r: &Reply) -> String {
     let mut out = String::new();
     if r.fields.flag("stopped") {
-        out.push_str("STOPPED by the user (offhand resume lets agents continue)\n");
+        out.push_str("STOPPED by the user (hyprmate resume lets agents continue)\n");
     }
     if r.rows.is_empty() {
         out.push_str("no agents\n");
@@ -207,7 +207,7 @@ fn some_workspace(instance: &Instance) -> Result<(String, Option<String>), Strin
     let working: Vec<_> = status.rows.iter().filter(|r| !r.str("ws").is_empty()).collect();
     match working[..] {
         [one] => Ok((one.str("ws").to_string(), Some(one.str("name").to_string()))),
-        [] => Err("no agent has a workspace; name one: offhand view 2".into()),
+        [] => Err("no agent has a workspace; name one: hyprmate view 2".into()),
         _ => Err(format!("which one? --agent {}", working.iter().map(|r| tidy(r.str("name"), 40)).collect::<Vec<_>>().join(" | --agent "))),
     }
 }

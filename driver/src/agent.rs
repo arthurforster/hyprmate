@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn a_cancelled_call_sends_nothing() {
-        let path = std::env::temp_dir().join(format!("offhand-cancel-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hyprmate-cancel-{}", std::process::id()));
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let client = Arc::new(Client::connect(&path, Box::new(|_, _| {})).unwrap());
         std::fs::remove_file(&path).unwrap();

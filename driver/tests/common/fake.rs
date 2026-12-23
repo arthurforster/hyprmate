@@ -4,7 +4,7 @@
 //! Special inputs: clicks right of x=1000 hit no window; typing "SLOW" runs until cancelled;
 //! typing "USER" reports that the human was there; spawning "nothing" opens no window.
 
-use offhand::proto::{Fields, encode};
+use hyprmate::proto::{Fields, encode};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};

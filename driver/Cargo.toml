@@ -1,11 +1,11 @@
 [package]
-name = "offhand"
+name = "hyprmate"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "AI agents with their own mouse, keyboard and picture inside a live Hyprland session (MCP server, viewer, recorder)"
 license = "MIT"
-repository = "https://github.com/arthurforster/hyprpointer"
+repository = "https://github.com/arthurforster/Hyprmate"
 readme = "../README.md"
 keywords = ["hyprland", "mcp", "automation", "wayland"]
 categories = ["command-line-utilities", "accessibility"]
@@ -24,7 +24,7 @@ wayland-scanner = "0.31"
 jpeg-decoder = { version = "0.3", default-features = false }
 
 [features]
-# Test stand-in for the capture (OFFHAND_SYNTHETIC=WxH); always on in debug builds.
+# Test stand-in for the capture (HYPRMATE_SYNTHETIC=WxH); always on in debug builds.
 synthetic = []
 
 [package.metadata.cargo-machete]

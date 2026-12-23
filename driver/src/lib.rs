@@ -1,4 +1,4 @@
-//! offhand driver: everything outside the compositor plugin.
+//! hyprmate driver: everything outside the compositor plugin.
 //!
 //! * [`plugin`]  client of the plugin's control socket (docs/protocol.md)
 //! * [`capture`] pictures of a workspace, also of one that is not shown

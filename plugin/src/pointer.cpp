@@ -10,7 +10,7 @@
 
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 
-using namespace Offhand;
+using namespace Hyprmate;
 using namespace Desktop::View;
 
 static uint32_t argMods(const Args& a) {

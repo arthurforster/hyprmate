@@ -15,7 +15,7 @@
 #include <hyprland/src/state/workspace/Resolver.hpp>
 #include <hyprland/src/state/workspace/State.hpp>
 
-using namespace Offhand;
+using namespace Hyprmate;
 using namespace Desktop::View;
 
 constexpr size_t MAX_CONNECTIONS = 64;
@@ -29,7 +29,7 @@ CManager::CManager() {
     // Can fail. Hyprland unloads a plugin that throws without asking it to clean up, so this
     // comes before everything that would still point to our code then.
     openSocket();
-    m_stopPath = g_pCompositor->m_instancePath + "/.offhand.stopped";
+    m_stopPath = g_pCompositor->m_instancePath + "/.hyprmate.stopped";
     m_stopped  = access(m_stopPath.c_str(), F_OK) == 0;
 
     m_tickTimer  = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { guarded([this] { tick(); }); }, nullptr);
@@ -134,7 +134,7 @@ void CManager::disconnectAll() {
 }
 
 void CManager::openSocket() {
-    m_socketPath = g_pCompositor->m_instancePath + "/.offhand.sock";
+    m_socketPath = g_pCompositor->m_instancePath + "/.hyprmate.sock";
     sockaddr_un addr{.sun_family = AF_UNIX};
     if (m_socketPath.size() >= sizeof(addr.sun_path))
         throw std::runtime_error("socket path too long");
@@ -148,7 +148,7 @@ void CManager::openSocket() {
     const bool FREE = connect(PROBE, ADDR, sizeof(addr)) != 0 && errno != EAGAIN; // EAGAIN: somebody there, but busy
     close(PROBE);
     if (!FREE)
-        throw std::runtime_error("offhand is loaded already");
+        throw std::runtime_error("hyprmate is loaded already");
     unlink(m_socketPath.c_str());
 
     m_listenFd      = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
@@ -228,7 +228,7 @@ void CManager::stop() {
     }
     for (const auto& C : m_connections)
         C->send("* stopped");
-    HyprlandAPI::addNotification(handle, "offhand: all agents stopped", CHyprColor(0xffff7a59), 3000);
+    HyprlandAPI::addNotification(handle, "hyprmate: all agents stopped", CHyprColor(0xffff7a59), 3000);
 }
 
 void CManager::resume() {
@@ -238,11 +238,11 @@ void CManager::resume() {
     unlink(m_stopPath.c_str());
     for (const auto& C : m_connections)
         C->send("* resumed");
-    HyprlandAPI::addNotification(handle, "offhand: agents may continue", CHyprColor(0xff43d17c), 3000);
+    HyprlandAPI::addNotification(handle, "hyprmate: agents may continue", CHyprColor(0xff43d17c), 3000);
 }
 
 std::string CManager::status() const {
-    std::string out = std::format("offhand {} ({})\n", OFFHAND_VERSION, m_stopped ? "stopped" : "running");
+    std::string out = std::format("hyprmate {} ({})\n", HYPRMATE_VERSION, m_stopped ? "stopped" : "running");
     for (const auto* A : agents())
         out += std::format("agent {}: workspace {}{}\n", A->m_name, A->m_ws ? A->m_ws->addressableName() : "-", A->busy() ? ", working" : "");
     return out;

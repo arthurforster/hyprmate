@@ -1,16 +1,16 @@
 # Maintainer: Arthur Forster
-pkgname=offhand-git
+pkgname=hyprmate-git
 pkgver=0.1.0.r4.gdea66b1
 pkgrel=1
 pkgdesc="Own mouse, keyboard and picture for AI agents in a running Hyprland session (plugin and MCP server)"
 arch=('x86_64')
-url="https://github.com/arthurforster/hyprpointer"
+url="https://github.com/arthurforster/Hyprmate"
 license=('MIT AND BSD-3-Clause')
 # The plugin only loads into the Hyprland it was built against. This is not a versioned dependency on
-# purpose: it would block every system update that contains Hyprland. offhand.hook reminds instead.
+# purpose: it would block every system update that contains Hyprland. hyprmate.hook reminds instead.
 depends=('hyprland' 'pango' 'cairo' 'libxkbcommon' 'libxcb' 'glib2' 'glibc' 'libgcc' 'libstdc++')
 makedepends=('git' 'rust')
-optdepends=('ffmpeg: offhand record')
+optdepends=('ffmpeg: hyprmate record')
 provides=("${pkgname%-git}")
 conflicts=("${pkgname%-git}")
 source=("${pkgname%-git}::git+$url.git")
@@ -40,9 +40,9 @@ check() {
 
 package() {
   cd "${pkgname%-git}"
-  install -Dm755 driver/target/release/offhand -t "$pkgdir/usr/bin/"
-  install -Dm755 plugin/build/offhand.so -t "$pkgdir/usr/lib/offhand/"
-  install -Dm644 packaging/offhand.hook -t "$pkgdir/usr/share/libalpm/hooks/"
+  install -Dm755 driver/target/release/hyprmate -t "$pkgdir/usr/bin/"
+  install -Dm755 plugin/build/hyprmate.so -t "$pkgdir/usr/lib/hyprmate/"
+  install -Dm644 packaging/hyprmate.hook -t "$pkgdir/usr/share/libalpm/hooks/"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
   install -Dm644 driver/protocols/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.hyprland-protocols"
 }

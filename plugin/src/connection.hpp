@@ -4,7 +4,7 @@
 
 struct wl_event_source;
 
-namespace Offhand {
+namespace Hyprmate {
     // A connected socket. Becomes an agent with `hello`, or a read-only observer with `watch`.
     class CConnection : public IPeer {
       public:

@@ -7,7 +7,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-using namespace Offhand;
+using namespace Hyprmate;
 
 constexpr uint32_t                          MOD_SHIFT = 1, MOD_CTRL = 4, MOD_ALT = 8, MOD_SUPER = 64, MOD_ALTGR = 128;
 
@@ -57,7 +57,7 @@ static void eraseKey(std::string& keymap, const std::string& name) {
         keymap.erase(POS, END + 2 - POS);
 }
 
-std::u32string Offhand::utf8to32(const std::string& s) {
+std::u32string Hyprmate::utf8to32(const std::string& s) {
     std::u32string out;
     for (size_t i = 0; i < s.size();) {
         const uint8_t C = s[i];
@@ -138,7 +138,7 @@ void CAgentKeymap::publish() {
         text.insert(END + 1, extra);
 
     // A fresh sealed file every time: clients may still be mapping the old one.
-    const int FD = memfd_create("offhand-keymap", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    const int FD = memfd_create("hyprmate-keymap", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (FD < 0)
         throw std::runtime_error("memfd_create failed");
     const size_t LEN = text.size() + 1;
@@ -156,7 +156,7 @@ void CAgentKeymap::publish() {
         close(m_fd);
     m_fd   = FD;
     m_size = LEN;
-    m_tag  = std::format("offhand {}", ++m_published);
+    m_tag  = std::format("hyprmate {}", ++m_published);
 }
 
 void CAgentKeymap::prepare(std::u32string_view text) {

@@ -215,7 +215,7 @@ fn start_worker(name: &str, config: Config) -> Worker {
             }
             // A bug in one call must not leave the agent without an answer.
             let output = std::panic::catch_unwind(AssertUnwindSafe(|| tools::run(&mut agent, &tool, &args)))
-                .unwrap_or_else(|_| Output::error("internal error in offhand, details are on stderr"));
+                .unwrap_or_else(|_| Output::error("internal error in hyprmate, details are on stderr"));
             let wanted = mine.calls.lock().unwrap().running.take().is_some();
             if wanted {
                 finish(&request, output);
@@ -233,7 +233,7 @@ fn status() -> Result<String, String> {
 }
 
 fn server_info() -> Value {
-    json!({"name": "offhand", "title": "Offhand", "version": env!("CARGO_PKG_VERSION")})
+    json!({"name": "hyprmate", "title": "Hyprmate", "version": env!("CARGO_PKG_VERSION")})
 }
 
 fn about() -> Value {

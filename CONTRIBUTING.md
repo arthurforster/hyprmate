@@ -5,7 +5,7 @@ Bug reports and small, focused pull requests are welcome. For larger changes ple
 | Folder | Content |
 |---|---|
 | `plugin/` | the Hyprland plugin, C++ |
-| `driver/` | the program `offhand`: MCP server, viewer, recorder, command line, Rust |
+| `driver/` | the program `hyprmate`: MCP server, viewer, recorder, command line, Rust |
 | `tests/` | end-to-end tests in a real Hyprland session, Python |
 | `docs/` | [protocol](docs/protocol.md) between plugin and driver, [testing](docs/testing.md), translations of the README in `i18n/` |
 | `packaging/` | Arch package |
@@ -16,8 +16,8 @@ On Arch Linux: `sudo pacman -S --needed base-devel git rust hyprland`, for the c
 `clang cargo-deny ruff`
 
 ```sh
-make -C plugin                                              # plugin/build/offhand.so
-cargo build --release --manifest-path driver/Cargo.toml     # driver/target/release/offhand
+make -C plugin                                              # plugin/build/hyprmate.so
+cargo build --release --manifest-path driver/Cargo.toml     # driver/target/release/hyprmate
 ```
 
 Try a plugin in a virtual machine first, not in the session you work in: a mistake crashes the whole session.

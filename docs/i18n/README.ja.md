@@ -1,6 +1,6 @@
-# Offhand
+# Hyprmate
 
-Offhand は、実行中の [Hyprland](https://hypr.land) セッションの中で、AI エージェントに専用のマウスとキーボード、そしてリアルタイムの画面を与えます。エージェントはそれぞれ専用のワークスペースで動きます。あなたのマウス、キーボード、フォーカスが奪われることはなく、エージェントが別の場所でクリックや入力をしている間も、そのまま作業を続けられます。
+Hyprmate は、実行中の [Hyprland](https://hypr.land) セッションの中で、AI エージェントに専用のマウスとキーボード、そしてリアルタイムの画面を与えます。エージェントはそれぞれ専用のワークスペースで動きます。あなたのマウス、キーボード、フォーカスが奪われることはなく、エージェントが別の場所でクリックや入力をしている間も、そのまま作業を続けられます。
 
 [English](../../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) ·
 [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) ·
@@ -19,13 +19,13 @@ Offhand は、実行中の [Hyprland](https://hypr.land) セッションの中�
 - 人を優先（エージェントのワークスペースをあなたが使うと、終わるまでエージェントは待ちます）
 - 画面上の注目してほしい場所を、枠、円、矢印で示す
 - キー 1 つですべてのエージェントを停止
-- ワークスペースをウィンドウにリアルタイム表示（`offhand view`）、録画（`offhand record`）、画像として保存（`offhand shot`）
+- ワークスペースをウィンドウにリアルタイム表示（`hyprmate view`）、録画（`hyprmate record`）、画像として保存（`hyprmate shot`）
 
-Offhand は、Hyprland プラグインと `offhand` というプログラムの 2 つでできています。`offhand` は [MCP](https://modelcontextprotocol.io) サーバーで、Claude Code をはじめ、どの MCP クライアントからでも使えます。
+Hyprmate は、Hyprland プラグインと `hyprmate` というプログラムの 2 つでできています。`hyprmate` は [MCP](https://modelcontextprotocol.io) サーバーで、Claude Code をはじめ、どの MCP クライアントからでも使えます。
 
 ## ほかの方法との比較
 
-| | Offhand | 入力ツール（ydotool、wtype） | 入れ子のコンポジターまたは VM |
+| | Hyprmate | 入力ツール（ydotool、wtype） | 入れ子のコンポジターまたは VM |
 |---|---|---|---|
 | その間も自分の作業を続けられる | はい | いいえ、あなたのポインターやフォーカス中のウィンドウを操作します | はい |
 | 開いているウィンドウやログイン状態を使える | はい | はい | いいえ、プログラムは別に起動します |
@@ -38,7 +38,7 @@ Offhand は、Hyprland プラグインと `offhand` というプログラムの 
 
 - Hyprland **0.57.2**（このバージョンに限ります）
 - Arch Linux、CachyOS、またはその他のディストリビューション（コンパイラ、Rust 1.88 以降、Hyprland のヘッダーが必要です）
-- `ffmpeg`（`offhand record` を使う場合のみ）
+- `ffmpeg`（`hyprmate record` を使う場合のみ）
 
 ## インストール
 
@@ -50,15 +50,15 @@ Offhand は、Hyprland プラグインと `offhand` というプログラムの 
 
 ```sh
 sudo pacman -S --needed base-devel git
-git clone https://github.com/arthurforster/hyprpointer.git offhand
-cd offhand/packaging
+git clone https://github.com/arthurforster/Hyprmate.git hyprmate
+cd hyprmate/packaging
 makepkg -si
 ```
 
 次に、Hyprland の設定ファイル `~/.config/hypr/hyprland.lua` に次の行を追加します。プラグインはファイルを保存するとすぐに読み込まれ、以後はログインのたびに読み込まれます。
 
 ```lua
-hl.plugin.load("/usr/lib/offhand/offhand.so")
+hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
 ```
 
 ### hyprpm を使う
@@ -66,9 +66,9 @@ hl.plugin.load("/usr/lib/offhand/offhand.so")
 ```sh
 sudo pacman -S --needed base-devel git rust hyprpm
 hyprpm update
-hyprpm add https://github.com/arthurforster/hyprpointer
-hyprpm enable offhand
-cargo install --locked --git https://github.com/arthurforster/hyprpointer offhand
+hyprpm add https://github.com/arthurforster/Hyprmate
+hyprpm enable hyprmate
+cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
 `cargo` はプログラムを `~/.cargo/bin` に置きます。このディレクトリが `PATH` に含まれている必要があります。ログインのたびにプラグインを読み込むには、`~/.config/hypr/hyprland.lua` に次の行を追加します。
@@ -80,7 +80,7 @@ hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
 ### 確認する
 
 ```sh
-offhand doctor
+hyprmate doctor
 ```
 
 足りないものと、その解決方法がすべて表示されます。
@@ -92,41 +92,41 @@ offhand doctor
 - パッケージ：クローンしたディレクトリで `git pull` を実行し、続いて `packaging` で `makepkg -Cfsi` を実行
 - hyprpm：`hyprpm update`
 
-その後、いったんログアウトしてログインし直してください。プラグインが使っている部分が新しい Hyprland で変更されていると、Offhand の新しいバージョンが出るまでビルドは失敗します。
+その後、いったんログアウトしてログインし直してください。プラグインが使っている部分が新しい Hyprland で変更されていると、Hyprmate の新しいバージョンが出るまでビルドは失敗します。
 
 ## 接続する
 
 Claude Code の場合（すべてのプロジェクトで有効）：
 
 ```sh
-claude mcp add --scope user offhand -- offhand mcp
+claude mcp add --scope user hyprmate -- hyprmate mcp
 ```
 
-その他の MCP クライアントの場合：`offhand mcp` を stdio サーバーとして起動します。
+その他の MCP クライアントの場合：`hyprmate mcp` を stdio サーバーとして起動します。
 
 ## 使ってみる
 
 Claude Code の新しいセッションを始めて、何か頼んでみてください。
 
-> offhand を使って、空のワークスペースでテキストエディタを開き、短い詩を書いて結果を見せて。
+> hyprmate を使って、空のワークスペースでテキストエディタを開き、短い詩を書いて結果を見せて。
 
 > ワークスペース 2 で開いているウィンドウを見て、何が書いてあるか教えて。
 
-Claude Code は、あなたが許可するまで、ツールを使う前に確認を求めます。様子を見るには、ターミナルで `offhand view` を実行するか、そのワークスペースに切り替えるだけです。
+Claude Code は、あなたが許可するまで、ツールを使う前に確認を求めます。様子を見るには、ターミナルで `hyprmate view` を実行するか、そのワークスペースに切り替えるだけです。
 
 Web を使うときは、エージェントごとに専用のブラウザプロファイルを使わせてください。そうしないと、あなたが使っているブラウザでページが開くことがあります。
 
-> offhand を使って、空のワークスペースで `chromium --user-data-dir=$HOME/.local/share/offhand/chromium` を起動し、天気を調べて。
+> hyprmate を使って、空のワークスペースで `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium` を起動し、天気を調べて。
 
 ## 停止キー
 
 `~/.config/hypr/hyprland.lua` に次の行を追加します。このキーを押すと、すべてのエージェントがただちに止まり、押したままのキーやボタンもすべて離されます。もう一度押すと、エージェントは作業を再開できます。
 
 ```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.offhand.toggle() end)
+hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
 ```
 
-`hl.plugin.offhand.stop()` と `hl.plugin.offhand.resume()` もあり、ターミナルでは `offhand stop` と `offhand resume` が使えます。エージェントが起動したプログラムは動き続けます。
+`hl.plugin.hyprmate.stop()` と `hl.plugin.hyprmate.resume()` もあり、ターミナルでは `hyprmate stop` と `hyprmate resume` が使えます。エージェントが起動したプログラムは動き続けます。
 
 Hyprland 0.57 は従来の `hyprland.conf` を読み込まなくなったため、書き方は Lua 形式だけです。
 
@@ -135,8 +135,8 @@ Hyprland 0.57 は従来の `hyprland.conf` を読み込まなくなったため�
 プラグインの設定は `hyprland.lua` に書きます。次の値はデフォルト値です。
 
 ```lua
-if hl.plugin.offhand then
-    hl.config({ plugin = { offhand = {
+if hl.plugin.hyprmate then
+    hl.config({ plugin = { hyprmate = {
         glide_ms    = 140,  -- 表示中のエージェントのポインターが 600 px を移動する時間、0 = 瞬時に移動
         grace_ms    = 1200, -- あなたがワークスペースを使った後、エージェントが待つ時間
         show_cursor = 1,    -- エージェントのポインターを描画する
@@ -149,23 +149,23 @@ end
 `ecosystem.enforce_permissions` を有効にしている場合は、プラグインと画像取得のためのルール（hyprpm と cargo を使う場合はパスを変更してください）と、Hyprland の再起動が必要です。
 
 ```lua
-hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
-hl.permission("/usr/bin/offhand", "screencopy", "allow")
+hl.permission("/usr/lib/hyprmate/hyprmate.so", "plugin", "allow")
+hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 ```
 
-2 つ目のルールを追加すると、あなたのユーザーで動くどのプログラムも、`offhand` を起動することで、Hyprland の確認なしに画面を撮影できるようになります。
+2 つ目のルールを追加すると、あなたのユーザーで動くどのプログラムも、`hyprmate` を起動することで、Hyprland の確認なしに画面を撮影できるようになります。
 
-`offhand mcp` には、`--max-edge N`（画像の長辺、デフォルトは 1568、0 = 元のサイズ）、`--quality N`（JPEG の品質、デフォルトは 80）、`--everything`（壁紙、バー、通知も画像に含める）を指定できます。画像が小さいほど、消費するトークンは少なくなります。`offhand --help` ですべてのコマンドを確認できます。
+`hyprmate mcp` には、`--max-edge N`（画像の長辺、デフォルトは 1568、0 = 元のサイズ）、`--quality N`（JPEG の品質、デフォルトは 80）、`--everything`（壁紙、バー、通知も画像に含める）を指定できます。画像が小さいほど、消費するトークンは少なくなります。`hyprmate --help` ですべてのコマンドを確認できます。
 
 ## 仕組み
 
 ```mermaid
 flowchart LR
     You([あなたのマウスとキーボード]) --> Yours[あなたのウィンドウ]
-    Agent[Claude Code またはほかの MCP クライアント] <-->|MCP| Driver[offhand mcp]
+    Agent[Claude Code またはほかの MCP クライアント] <-->|MCP| Driver[hyprmate mcp]
     subgraph Hyprland
         Yours
-        Plugin[Offhand プラグイン] -->|専用のポインターとキーボード| Theirs[エージェントのワークスペースのウィンドウ]
+        Plugin[Hyprmate プラグイン] -->|専用のポインターとキーボード| Theirs[エージェントのワークスペースのウィンドウ]
     end
     Driver -->|Unix ソケット| Plugin
     Theirs -->|画像| Driver
@@ -181,13 +181,13 @@ flowchart LR
 - **あなたとエージェントが同じプログラムを使う場合**：両方のウィンドウが同じプロセスに属していると、あなたがマウスを動かしたときにエージェント側のホバー効果が消え、クリップボードも共有されることがあります。ブラウザプロファイルを分ければ避けられます。
 - **モニターの電源が入っている必要があります**。オフになっていると（DPMS）、画像は得られません。
 - **ロック中のセッション**をエージェントが使うことはできません。
-- **速度**：時間の大半は AI モデルの思考にかかるもので、Offhand によるものではありません。モデルが受け取るのは 1 枚ずつの画像で、リアルタイム映像は人が見るためのものです。Offhand 自体の負荷は、[プラグイン](../performance-plugin.md)と[プログラム](../performance-driver.md)のそれぞれについて測定しています（英語）。
+- **速度**：時間の大半は AI モデルの思考にかかるもので、Hyprmate によるものではありません。モデルが受け取るのは 1 枚ずつの画像で、リアルタイム映像は人が見るためのものです。Hyprmate 自体の負荷は、[プラグイン](../performance-plugin.md)と[プログラム](../performance-driver.md)のそれぞれについて測定しています（英語）。
 
 ## セキュリティ
 
-- **エージェントはあなたとして動作します**。あなたの権限でどのプログラムでも起動でき、あなたのプログラムがアクセスできるものすべてにアクセスできます。Offhand はサンドボックスではありません。信頼できない作業には、仮想マシンか別のユーザーを使ってください。
-- **画像はあなたのコンピューターの外に出ます**。エージェントのワークスペースの画像、ウィンドウのタイトル、入力したテキストは、利用している AI プロバイダーに送られます。Offhand 自体はネットワーク接続を行いません。
-- **画面上のテキストが、エージェントに命令しようとすることがあります**。Offhand はそれをデータとして扱うようモデルに伝えますが、保証にはなりません。Web サイトやメールには注意し、MCP クライアントの確認は有効のままにしておいてください。
+- **エージェントはあなたとして動作します**。あなたの権限でどのプログラムでも起動でき、あなたのプログラムがアクセスできるものすべてにアクセスできます。Hyprmate はサンドボックスではありません。信頼できない作業には、仮想マシンか別のユーザーを使ってください。
+- **画像はあなたのコンピューターの外に出ます**。エージェントのワークスペースの画像、ウィンドウのタイトル、入力したテキストは、利用している AI プロバイダーに送られます。Hyprmate 自体はネットワーク接続を行いません。
+- **画面上のテキストが、エージェントに命令しようとすることがあります**。Hyprmate はそれをデータとして扱うようモデルに伝えますが、保証にはなりません。Web サイトやメールには注意し、MCP クライアントの確認は有効のままにしておいてください。
 - **プラグインは Hyprland の内部で動きます**。プラグインのバグでセッションがクラッシュすることがあります。
 - **制御用ソケット**にアクセスできるのは、あなたのユーザーだけです（モード 0600）。あなたのユーザーで動くプログラムなら、どれでも使えます。
 

@@ -2,7 +2,7 @@
 //! Run under `taskset -c 0` for the single-core figures.
 //! For profilers, `bench N picture.png` only does N times what one `act` does with a 2560x1440 monitor.
 
-use offhand::picture::{Crop, EncodeOptions, FrameRef, Scaler, base64, is_blank};
+use hyprmate::picture::{Crop, EncodeOptions, FrameRef, Scaler, base64, is_blank};
 use std::time::Instant;
 
 fn time<R>(what: &str, mut f: impl FnMut() -> R) -> R {

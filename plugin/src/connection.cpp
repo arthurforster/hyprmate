@@ -6,7 +6,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-using namespace Offhand;
+using namespace Hyprmate;
 
 constexpr size_t MAX_LINE = 1024 * 1024, MAX_OUT = 8 * 1024 * 1024, MAX_ARGS = 16;
 
@@ -156,7 +156,7 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
             }
         }
         m_agent = std::make_unique<CAgent>(this, name, CHyprColor(0xff000000ull | rgb));
-        send(std::format("{} ok proto=1 version={} name={} color={:06x} stopped={}", id, OFFHAND_VERSION, encode(name), rgb, manager->m_stopped ? 1 : 0));
+        send(std::format("{} ok proto=1 version={} name={} color={:06x} stopped={}", id, HYPRMATE_VERSION, encode(name), rgb, manager->m_stopped ? 1 : 0));
         return;
     }
     if (cmd == "status") {

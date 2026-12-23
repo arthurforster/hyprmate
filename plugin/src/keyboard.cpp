@@ -11,7 +11,7 @@
 #include <ranges>
 #include <sstream>
 
-using namespace Offhand;
+using namespace Hyprmate;
 using namespace Desktop::View;
 
 static bool hasXFocus(const PHLWINDOW& w) {

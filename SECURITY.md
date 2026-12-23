@@ -4,12 +4,12 @@ Please report security problems privately through GitHub:
 [Report a vulnerability](../../security/advisories/new) (repository page, *Security*, *Report a
 vulnerability*). Do not open a public issue.
 
-Helpful are the version (`offhand --version`), the output of `offhand doctor`, and the steps that show the
+Helpful are the version (`hyprmate --version`), the output of `hyprmate doctor`, and the steps that show the
 problem. Only the newest version gets fixes.
 
 ## What counts
 
-Offhand gives an agent the rights of the user who starts it, and any program of that user may use the
+Hyprmate gives an agent the rights of the user who starts it, and any program of that user may use the
 control socket. That is intended and described in the [README](README.md#security).
 
 Security problems are, for example:

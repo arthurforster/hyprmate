@@ -24,17 +24,17 @@ mod on {
         data: Vec<u8>,
     }
 
-    /// `OFFHAND_SYNTHETIC=WIDTHxHEIGHT`. Captures fail while the file `$OFFHAND_SYNTHETIC_ERROR` exists,
+    /// `HYPRMATE_SYNTHETIC=WIDTHxHEIGHT`. Captures fail while the file `$HYPRMATE_SYNTHETIC_ERROR` exists,
     /// with its text; "gone" means that the workspace is gone.
     pub fn from_env(_: &Target) -> Option<Box<dyn FrameSource>> {
-        let size = std::env::var("OFFHAND_SYNTHETIC").ok()?;
+        let size = std::env::var("HYPRMATE_SYNTHETIC").ok()?;
         let (w, h) = size.split_once('x')?;
         Some(Box::new(Synthetic { width: w.parse().ok()?, height: h.parse().ok()?, count: 0, data: Vec::new() }))
     }
 
     impl FrameSource for Synthetic {
         fn grab(&mut self, _: Duration) -> Result<(), Error> {
-            if let Some(text) = std::env::var_os("OFFHAND_SYNTHETIC_ERROR").and_then(|f| std::fs::read_to_string(f).ok()) {
+            if let Some(text) = std::env::var_os("HYPRMATE_SYNTHETIC_ERROR").and_then(|f| std::fs::read_to_string(f).ok()) {
                 return Err(if text == "gone" { Error::Gone(text) } else { Error::Failed(text) });
             }
             self.count += 1;

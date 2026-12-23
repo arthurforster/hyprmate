@@ -2,7 +2,7 @@
 
 #include "connection.hpp"
 
-namespace Offhand {
+namespace Hyprmate {
     class CManager {
       public:
         CManager();

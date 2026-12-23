@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = hyprland
+
+[Action]
+Description = Reminding of the Hyprmate plugin...
+When = PostTransaction
+Exec = /usr/bin/echo "hyprmate: Hyprland was updated. Rebuild the hyprmate package, otherwise its plugin may not load after your next login."

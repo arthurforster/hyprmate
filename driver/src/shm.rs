@@ -17,7 +17,7 @@ impl Memory {
     pub fn new(len: usize) -> io::Result<Self> {
         // SAFETY: plain system calls, results are checked, the mapping is owned by `Memory`.
         unsafe {
-            let fd = libc::memfd_create(c"offhand".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING);
+            let fd = libc::memfd_create(c"hyprmate".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING);
             if fd < 0 {
                 return Err(io::Error::last_os_error());
             }

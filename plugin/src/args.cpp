@@ -4,9 +4,9 @@
 #include <cmath>
 #include <format>
 
-using namespace Offhand;
+using namespace Hyprmate;
 
-std::string Offhand::encode(const std::string& s) {
+std::string Hyprmate::encode(const std::string& s) {
     std::string out;
     out.reserve(s.size());
     for (const unsigned char C : s) {
@@ -18,7 +18,7 @@ std::string Offhand::encode(const std::string& s) {
     return out;
 }
 
-std::string Offhand::num(double v) {
+std::string Hyprmate::num(double v) {
     auto s = std::format("{:.2f}", v);
     while (s.back() == '0')
         s.pop_back();
@@ -27,7 +27,7 @@ std::string Offhand::num(double v) {
     return s == "-0" ? "0" : s;
 }
 
-std::string Offhand::decode(const std::string& s) {
+std::string Hyprmate::decode(const std::string& s) {
     std::string out;
     out.reserve(s.size());
     for (size_t i = 0; i < s.size(); ++i) {
@@ -44,7 +44,7 @@ std::string Offhand::decode(const std::string& s) {
     return out;
 }
 
-std::string Offhand::shorten(const std::string& s, size_t bytes) {
+std::string Hyprmate::shorten(const std::string& s, size_t bytes) {
     if (s.size() <= bytes)
         return s;
     while (bytes > 0 && (static_cast<unsigned char>(s[bytes]) & 0xc0) == 0x80)
@@ -52,7 +52,7 @@ std::string Offhand::shorten(const std::string& s, size_t bytes) {
     return s.substr(0, bytes);
 }
 
-double Offhand::argNum(const Args& a, const std::string& k, std::optional<double> def) {
+double Hyprmate::argNum(const Args& a, const std::string& k, std::optional<double> def) {
     const auto IT = a.find(k);
     if (IT == a.end()) {
         if (def)
@@ -66,7 +66,7 @@ double Offhand::argNum(const Args& a, const std::string& k, std::optional<double
     return v;
 }
 
-std::string Offhand::argStr(const Args& a, const std::string& k, std::optional<std::string> def) {
+std::string Hyprmate::argStr(const Args& a, const std::string& k, std::optional<std::string> def) {
     const auto IT = a.find(k);
     if (IT != a.end())
         return IT->second;

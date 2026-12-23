@@ -1,4 +1,4 @@
-//! `offhand doctor`: what is missing, and how to fix it.
+//! `hyprmate doctor`: what is missing, and how to fix it.
 
 use crate::capture;
 use crate::instance::Instance;
@@ -28,29 +28,29 @@ pub fn run() -> bool {
     match &version {
         Ok(v) => report(
             v == PLUGIN_BUILT_FOR,
-            &format!("Hyprland version {v} (offhand is made for {PLUGIN_BUILT_FOR})"),
-            "after a Hyprland update, update and rebuild the offhand plugin; plugins only work with the exact version they were built for",
+            &format!("Hyprland version {v} (hyprmate is made for {PLUGIN_BUILT_FOR})"),
+            "after a Hyprland update, update and rebuild the hyprmate plugin; plugins only work with the exact version they were built for",
         ),
         Err(e) => report(false, e, "restart Hyprland if it hangs"),
     }
 
     let socket = instance.plugin_socket();
-    let listed = instance.ask("plugin list").unwrap_or_default().contains("offhand");
+    let listed = instance.ask("plugin list").unwrap_or_default().contains("hyprmate");
     let answer = Client::connect(&socket, Box::new(|_, _| {})).and_then(|c| c.call("status", &[], Duration::from_secs(5)));
     match answer {
         Ok(r) => {
             report(true, &format!("plugin answers, {} agent(s) connected", r.rows.len()), "");
             if r.fields.flag("stopped") {
-                report(false, "agents are stopped", "`offhand resume` lets them work again");
+                report(false, "agents are stopped", "`hyprmate resume` lets them work again");
             }
         }
         Err(e) if listed => {
-            report(false, &format!("the plugin is loaded but does not answer: {e}"), "unload and load the plugin again, and look for 'offhand' in `hyprctl rollinglog`")
+            report(false, &format!("the plugin is loaded but does not answer: {e}"), "unload and load the plugin again, and look for 'hyprmate' in `hyprctl rollinglog`")
         }
         Err(_) => report(
             false,
-            "the offhand plugin is not loaded",
-            "`hyprctl plugin load /path/to/offhand.so`, and load it in your Hyprland config so that it is there after the next login",
+            "the hyprmate plugin is not loaded",
+            "`hyprctl plugin load /path/to/hyprmate.so`, and load it in your Hyprland config so that it is there after the next login",
         ),
     }
 

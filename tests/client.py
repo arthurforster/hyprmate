@@ -23,7 +23,7 @@ class AgentError(RuntimeError):
 def socket_path():
     base = f"{os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')}/hypr"
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or max(os.listdir(base), key=lambda d: os.stat(f"{base}/{d}").st_mtime)
-    return f"{base}/{signature}/.offhand.sock"
+    return f"{base}/{signature}/.hyprmate.sock"
 
 
 class Agent:

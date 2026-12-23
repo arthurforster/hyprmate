@@ -37,11 +37,11 @@ sudo setfacl -m "u:$USER:rw" /dev/uinput          # until the next restart
 
 make -C plugin
 cargo build --release --locked --manifest-path driver/Cargo.toml
-hyprctl plugin load "$PWD/plugin/build/offhand.so"
-hyprctl offhand status                            # answers: offhand <version> (running)
+hyprctl plugin load "$PWD/plugin/build/hyprmate.so"
+hyprctl hyprmate status                            # answers: hyprmate <version> (running)
 
-export OFFHAND_PLUGIN="$PWD/plugin/build/offhand.so"   # for the test that unloads and loads it
-export OFFHAND="$PWD/driver/target/release/offhand"     # for the tests of the whole chain, else they are skipped
+export HYPRMATE_PLUGIN="$PWD/plugin/build/hyprmate.so"   # for the test that unloads and loads it
+export HYPRMATE="$PWD/driver/target/release/hyprmate"     # for the tests of the whole chain, else they are skipped
 python tests/run.py                               # all tests
 python tests/run.py toolkit chromium              # only these
 ```

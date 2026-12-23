@@ -1,6 +1,6 @@
 # Performance of the driver
 
-What `offhand` (the Rust part) costs, how that was measured, and what was changed because of it.
+What `hyprmate` (the Rust part) costs, how that was measured, and what was changed because of it.
 "Before" is the state before this work, with `fast_image_resize` and `jpeg-encoder`.
 
 **Machine:** virtual machine with 4 shared cores of an Intel Xeon at 2.3 GHz (AVX2), Linux 6.18, Arch
@@ -88,7 +88,7 @@ measured there: the VM draws too slowly.
 |---|---|---|
 | Binary, stripped | 5.77 MB | 1.82 MB |
 | Crates in `Cargo.lock`, itself included | 51 | 44 |
-| `offhand version`, whole process | 1.1 to 1.2 ms | 1.1 to 1.2 ms |
+| `hyprmate version`, whole process | 1.1 to 1.2 ms | 1.1 to 1.2 ms |
 | First answer of `mcp` | 1.1 to 1.8 ms | 1.1 to 1.5 ms |
 
 Build settings, one core, full desktop at 1280x720 / 2560x1440:
@@ -140,9 +140,9 @@ No MCP client other than the tests was used.
 cd driver
 cargo build --release --features synthetic --bins --examples
 target/release/examples/bench picture.png
-target/release/examples/load 100 10 target/release/offhand mcp
-target/release/examples/load 50 10 strace -f -c target/release/offhand mcp
-target/release/examples/load 10 0 valgrind --tool=dhat target/release/offhand mcp
+target/release/examples/load 100 10 target/release/hyprmate mcp
+target/release/examples/load 50 10 strace -f -c target/release/hyprmate mcp
+target/release/examples/load 10 0 valgrind --tool=dhat target/release/hyprmate mcp
 ```
 
 For function names in the profiles build with `CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=1`.

@@ -14,7 +14,7 @@
 #include <hyprland/src/state/workspace/Resolver.hpp>
 #include <hyprland/src/state/workspace/State.hpp>
 
-using namespace Offhand;
+using namespace Hyprmate;
 using namespace Desktop::View;
 
 // ---------------------------------------------------------------- life cycle

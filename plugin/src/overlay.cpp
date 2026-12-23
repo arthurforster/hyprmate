@@ -6,7 +6,7 @@
 #include <hyprland/src/render/pass/TexPassElement.hpp>
 #include <pango/pangocairo.h>
 
-using namespace Offhand;
+using namespace Hyprmate;
 
 struct SCanvas {
     cairo_surface_t* surface;
@@ -146,11 +146,11 @@ static SP<Render::ITexture>                                     ringTexture(CAge
     return tex;
 }
 
-void Offhand::clearTextures() {
+void Hyprmate::clearTextures() {
     rings.clear();
 }
 
-void Offhand::renderAgent(CAgent& a, PHLMONITOR mon, Render::CRenderContext& ctx) {
+void Hyprmate::renderAgent(CAgent& a, PHLMONITOR mon, Render::CRenderContext& ctx) {
     const int KEY = static_cast<int>(config.cursorSize->value()) * 2 + (config.showLabel->value() ? 1 : 0);
     if (!a.m_cursorTex || a.m_cursorTexScale != mon->m_scale || a.m_cursorTexKey != KEY)
         buildCursor(a, mon->m_scale, KEY);
@@ -163,12 +163,12 @@ void Offhand::renderAgent(CAgent& a, PHLMONITOR mon, Render::CRenderContext& ctx
     draw(a.m_cursorTex, CBox{a.m_pos - Vector2D{PAD, PAD}, a.m_cursorTexSize}, mon, ctx, ALPHA);
 }
 
-void Offhand::damageMark(const SMark& m) {
+void Hyprmate::damageMark(const SMark& m) {
     if (const auto MON = m.ws ? m.ws->m_monitor.lock() : nullptr)
         g_pHyprRenderer->damageBox(m.texBox.copy().translate(MON->m_position));
 }
 
-void Offhand::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) {
+void Hyprmate::renderMark(SMark& m, PHLMONITOR mon, Render::CRenderContext& ctx) {
     if (!m.ws || !m.ws->visible() || m.ws->m_monitor != mon)
         return;
     if (!m.tex || m.texScale != mon->m_scale) {

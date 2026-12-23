@@ -11,7 +11,7 @@ Will become 0.1.0, the first version, for Hyprland 0.57.2.
 
 - Hyprland plugin: a pointer, keyboard and clipboard of its own for every agent, bound to one workspace, visible or
   not, with priority for the user and a stop key
-- `offhand mcp`: MCP server with the tools `attach`, `look`, `act`, `launch`, `windows`, `annotate`,
+- `hyprmate mcp`: MCP server with the tools `attach`, `look`, `act`, `launch`, `windows`, `annotate`,
   `detach` and `status`
-- `offhand view`, `record` and `shot`: live window, video and picture of a workspace
-- `offhand status`, `stop`, `resume` and `doctor`
+- `hyprmate view`, `record` and `shot`: live window, video and picture of a workspace
+- `hyprmate status`, `stop`, `resume` and `doctor`

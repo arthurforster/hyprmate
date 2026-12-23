@@ -10,7 +10,7 @@ use std::time::Duration;
 #[test]
 fn shot() {
     let s = Setup::new("shot", Options::default()).with_hyprland();
-    let run = |args: &[&str]| s.command(args).env("OFFHAND_SYNTHETIC", "333x77").output().unwrap();
+    let run = |args: &[&str]| s.command(args).env("HYPRMATE_SYNTHETIC", "333x77").output().unwrap();
     let png = run(&["shot", "2", "-o", "-"]).stdout;
     assert!(png.starts_with(b"\x89PNG\r\n") && png[16..24] == [0, 0, 1, 77, 0, 0, 0, 77], "{:?}", &png[..24]);
     let file = s.runtime.join("a.png");
@@ -41,7 +41,7 @@ fn agents_from_outside() {
     let [version, plugin, wayland] = ["[FAIL] Hyprland version 0.1.0", "[ok]   plugin answers, 0 agent(s)", "[FAIL] cannot connect to Wayland"].map(|t| doctor.contains(t));
     assert!(version && plugin && wayland, "{doctor}");
     std::fs::remove_file(&s.socket).unwrap();
-    assert!(s.output(&["status"]).contains("offhand doctor"));
+    assert!(s.output(&["status"]).contains("hyprmate doctor"));
 }
 
 /// `ffmpeg` that copies its input to the output file, which is the last argument.
@@ -53,7 +53,7 @@ fn recorder(s: &Setup, args: &[&str]) -> Command {
     std::fs::set_permissions(&ffmpeg, std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut c = s.command(args);
     let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap();
-    c.args(["-o", "v.raw"]).current_dir(&s.runtime).env("PATH", path).env("OFFHAND_SYNTHETIC", "321x201").stderr(Stdio::piped());
+    c.args(["-o", "v.raw"]).current_dir(&s.runtime).env("PATH", path).env("HYPRMATE_SYNTHETIC", "321x201").stderr(Stdio::piped());
     c
 }
 

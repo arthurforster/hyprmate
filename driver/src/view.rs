@@ -1,4 +1,4 @@
-//! `offhand view`: a live window of a workspace. It only watches.
+//! `hyprmate view`: a live window of a workspace. It only watches.
 //!
 //! One thread captures and scales, the other draws. The next picture is taken only after the
 //! last one was shown, so a hidden viewer costs nothing.
@@ -120,7 +120,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
     }
     let xdg = shell.get_xdg_surface(&surface, &qh, ());
     let toplevel = xdg.get_toplevel(&qh, ());
-    toplevel.set_app_id("offhand".into());
+    toplevel.set_app_id("hyprmate".into());
     toplevel.set_min_size(160, 90);
     surface.commit();
     let mut ui = Ui {

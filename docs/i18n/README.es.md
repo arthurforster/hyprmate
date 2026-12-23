@@ -1,6 +1,6 @@
-# Offhand
+# Hyprmate
 
-Offhand da a los agentes de IA su propio ratón, su propio teclado y una imagen en vivo dentro de tu sesión
+Hyprmate da a los agentes de IA su propio ratón, su propio teclado y una imagen en vivo dentro de tu sesión
 de [Hyprland](https://hypr.land) en marcha, cada uno en su propio workspace. Tu ratón, tu teclado y tu foco
 siguen siendo tuyos: tú sigues trabajando mientras un agente hace clic y escribe en otro sitio.
 
@@ -24,15 +24,15 @@ renderizado por software, no en tarjetas gráficas reales. Se agradecen los come
 - Cederte el paso: si usas tú el workspace de un agente, el agente espera a que termines
 - Señalarte algo en la pantalla con un recuadro, un círculo o una flecha
 - Detener a todos los agentes con una sola tecla
-- Mostrar un workspace en vivo en una ventana (`offhand view`), grabarlo (`offhand record`) o guardar una
-  captura (`offhand shot`)
+- Mostrar un workspace en vivo en una ventana (`hyprmate view`), grabarlo (`hyprmate record`) o guardar una
+  captura (`hyprmate shot`)
 
-Consta de un plugin de Hyprland y un programa, `offhand`, que es un servidor
+Consta de un plugin de Hyprland y un programa, `hyprmate`, que es un servidor
 [MCP](https://modelcontextprotocol.io) para Claude Code y cualquier otro cliente MCP.
 
 ## Comparación con otras opciones
 
-| | Offhand | Herramientas de entrada (ydotool, wtype) | Compositor anidado o VM |
+| | Hyprmate | Herramientas de entrada (ydotool, wtype) | Compositor anidado o VM |
 |---|---|---|---|
 | Puedes seguir trabajando mientras tanto | sí | no, actúan sobre tu puntero o sobre la ventana que tiene el foco | sí |
 | Usa tus ventanas abiertas y tus sesiones iniciadas | sí | sí | no, los programas se inician aparte |
@@ -46,7 +46,7 @@ Consta de un plugin de Hyprland y un programa, `offhand`, que es un servidor
 - Hyprland **0.57.2**, exactamente esta versión
 - Arch Linux, CachyOS u otra distribución con un compilador, Rust 1.88 o posterior y las cabeceras de
   Hyprland
-- `ffmpeg`, solo para `offhand record`
+- `ffmpeg`, solo para `hyprmate record`
 
 ## Instalación
 
@@ -59,8 +59,8 @@ Instala las dos partes. El paquete todavía no está en el AUR, así que compíl
 
 ```sh
 sudo pacman -S --needed base-devel git
-git clone https://github.com/arthurforster/hyprpointer.git offhand
-cd offhand/packaging
+git clone https://github.com/arthurforster/Hyprmate.git hyprmate
+cd hyprmate/packaging
 makepkg -si
 ```
 
@@ -68,7 +68,7 @@ Después añade esta línea a tu configuración de Hyprland, `~/.config/hypr/hyp
 en cuanto guardas el archivo y cada vez que inicias sesión.
 
 ```lua
-hl.plugin.load("/usr/lib/offhand/offhand.so")
+hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
 ```
 
 ### Con hyprpm
@@ -76,9 +76,9 @@ hl.plugin.load("/usr/lib/offhand/offhand.so")
 ```sh
 sudo pacman -S --needed base-devel git rust hyprpm
 hyprpm update
-hyprpm add https://github.com/arthurforster/hyprpointer
-hyprpm enable offhand
-cargo install --locked --git https://github.com/arthurforster/hyprpointer offhand
+hyprpm add https://github.com/arthurforster/Hyprmate
+hyprpm enable hyprmate
+cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
 `cargo` deja el programa en `~/.cargo/bin`, que tiene que estar en tu `PATH`. Para que el plugin se cargue
@@ -91,7 +91,7 @@ hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
 ### Comprobar la instalación
 
 ```sh
-offhand doctor
+hyprmate doctor
 ```
 
 Te dice todo lo que falta y cómo arreglarlo.
@@ -106,35 +106,35 @@ que lo recompiles:
 - hyprpm: `hyprpm update`
 
 Después cierra sesión y vuelve a entrar. Si el nuevo Hyprland ha cambiado algo que usa el plugin, la
-compilación falla hasta que haya una nueva versión de Offhand.
+compilación falla hasta que haya una nueva versión de Hyprmate.
 
 ## Conectarlo
 
 Claude Code, para todos tus proyectos:
 
 ```sh
-claude mcp add --scope user offhand -- offhand mcp
+claude mcp add --scope user hyprmate -- hyprmate mcp
 ```
 
-Cualquier otro cliente MCP: inicia `offhand mcp` como servidor stdio.
+Cualquier otro cliente MCP: inicia `hyprmate mcp` como servidor stdio.
 
 ## Primeros pasos
 
 Abre una sesión nueva de Claude Code y pídele algo:
 
-> Usa offhand: abre un editor de texto en un workspace vacío, escribe un poema corto y enséñame el
+> Usa hyprmate: abre un editor de texto en un workspace vacío, escribe un poema corto y enséñame el
 > resultado.
 
 > En el workspace 2, mira la ventana que está abierta y dime qué pone.
 
 Claude Code pregunta antes de usar una herramienta hasta que le des permiso. Para ver lo que hace,
-ejecuta `offhand view` en una terminal o simplemente cambia a ese workspace.
+ejecuta `hyprmate view` en una terminal o simplemente cambia a ese workspace.
 
 Para la web, haz que cada agente use su propio perfil de navegador. Si no, la página puede abrirse en el
 navegador que estás usando tú:
 
-> Usa offhand en un workspace vacío, inicia
-> `chromium --user-data-dir=$HOME/.local/share/offhand/chromium` y mira qué tiempo va a hacer.
+> Usa hyprmate en un workspace vacío, inicia
+> `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium` y mira qué tiempo va a hacer.
 
 ## Tecla de parada
 
@@ -142,11 +142,11 @@ Añade esto a `~/.config/hypr/hyprland.lua`. La tecla detiene a todos los agente
 todo lo que tengan pulsado; si la pulsas otra vez, pueden continuar.
 
 ```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.offhand.toggle() end)
+hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
 ```
 
-También existen `hl.plugin.offhand.stop()` y `hl.plugin.offhand.resume()`, y en la terminal `offhand stop` y
-`offhand resume`. Los programas que haya iniciado un agente siguen en ejecución.
+También existen `hl.plugin.hyprmate.stop()` y `hl.plugin.hyprmate.resume()`, y en la terminal `hyprmate stop` y
+`hyprmate resume`. Los programas que haya iniciado un agente siguen en ejecución.
 
 Hyprland 0.57 ya no lee el antiguo `hyprland.conf`, por eso solo existe la forma en Lua.
 
@@ -155,8 +155,8 @@ Hyprland 0.57 ya no lee el antiguo `hyprland.conf`, por eso solo existe la forma
 Plugin, en `hyprland.lua`, aquí con los valores predeterminados:
 
 ```lua
-if hl.plugin.offhand then
-    hl.config({ plugin = { offhand = {
+if hl.plugin.hyprmate then
+    hl.config({ plugin = { hyprmate = {
         glide_ms    = 140,  -- cuánto tarda un puntero de agente visible en recorrer 600 px, 0 = salta
         grace_ms    = 1200, -- cuánto espera un agente después de que uses su workspace
         show_cursor = 1,    -- dibujar los punteros de los agentes
@@ -170,26 +170,26 @@ Si tienes activado `ecosystem.enforce_permissions`, el plugin y las capturas nec
 rutas si usas hyprpm y cargo), y hay que reiniciar Hyprland:
 
 ```lua
-hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
-hl.permission("/usr/bin/offhand", "screencopy", "allow")
+hl.permission("/usr/lib/hyprmate/hyprmate.so", "plugin", "allow")
+hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 ```
 
 Con la segunda regla, cualquier programa de tu usuario puede hacer capturas de la pantalla iniciando
-`offhand`, sin que Hyprland te pregunte.
+`hyprmate`, sin que Hyprland te pregunte.
 
-`offhand mcp` admite `--max-edge N` (lado más largo de las capturas, 1568 por defecto, 0 = tamaño completo),
+`hyprmate mcp` admite `--max-edge N` (lado más largo de las capturas, 1568 por defecto, 0 = tamaño completo),
 `--quality N` (JPEG, 80 por defecto) y `--everything` (capturas con fondo de pantalla, barras y
-notificaciones). Las capturas más pequeñas gastan menos tokens. `offhand --help` muestra todos los comandos.
+notificaciones). Las capturas más pequeñas gastan menos tokens. `hyprmate --help` muestra todos los comandos.
 
 ## Cómo funciona
 
 ```mermaid
 flowchart LR
     You([Tu ratón y tu teclado]) --> Yours[Tus ventanas]
-    Agent[Claude Code u otro cliente MCP] <-->|MCP| Driver[offhand mcp]
+    Agent[Claude Code u otro cliente MCP] <-->|MCP| Driver[hyprmate mcp]
     subgraph Hyprland
         Yours
-        Plugin[Plugin Offhand] -->|puntero y teclado propios| Theirs[Ventanas en el workspace del agente]
+        Plugin[Plugin Hyprmate] -->|puntero y teclado propios| Theirs[Ventanas en el workspace del agente]
     end
     Driver -->|Socket Unix| Plugin
     Theirs -->|capturas| Driver
@@ -214,18 +214,18 @@ inglés).
   de navegador separados se evita.
 - **El monitor tiene que estar encendido.** Si está apagado (DPMS), no hay capturas.
 - **Una sesión bloqueada** no la pueden usar los agentes.
-- **Velocidad:** la mayor parte del tiempo se va en lo que piensa el modelo de IA, no en Offhand. El modelo
-  recibe capturas sueltas; el vídeo en vivo es para las personas. Lo que cuesta Offhand en sí está medido
+- **Velocidad:** la mayor parte del tiempo se va en lo que piensa el modelo de IA, no en Hyprmate. El modelo
+  recibe capturas sueltas; el vídeo en vivo es para las personas. Lo que cuesta Hyprmate en sí está medido
   para el [plugin](../performance-plugin.md) y el [programa](../performance-driver.md) (en inglés).
 
 ## Seguridad
 
 - **Un agente actúa como si fueras tú.** Puede iniciar cualquier programa con tus permisos y llegar a todo lo
-  que alcanzan tus programas. Offhand no es un sandbox. Para tareas de las que no te fíes, usa una máquina
+  que alcanzan tus programas. Hyprmate no es un sandbox. Para tareas de las que no te fíes, usa una máquina
   virtual o un usuario aparte.
 - **Las capturas salen de tu equipo.** Las capturas del workspace del agente, los títulos de las ventanas y
-  el texto escrito van a tu proveedor de IA. Offhand en sí no hace ninguna conexión de red.
-- **El texto en pantalla puede intentar darle órdenes al agente.** Offhand le indica al modelo que lo trate
+  el texto escrito van a tu proveedor de IA. Hyprmate en sí no hace ninguna conexión de red.
+- **El texto en pantalla puede intentar darle órdenes al agente.** Hyprmate le indica al modelo que lo trate
   como datos, pero eso no es ninguna garantía. Ten cuidado con las webs y el correo, y mantén activadas las
   confirmaciones de tu cliente MCP.
 - **El plugin se ejecuta dentro de Hyprland.** Un fallo en él puede tumbar tu sesión.

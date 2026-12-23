@@ -1,12 +1,12 @@
 [repository]
-name = "offhand"
+name = "hyprmate"
 authors = ["Arthur Forster"]
 # When the plugin moves on to a newer Hyprland, pin the last commit for the old one here:
-# commit_pins = [["<Hyprland commit>", "<offhand commit>"]]
+# commit_pins = [["<Hyprland commit>", "<hyprmate commit>"]]
 
-[offhand]
+[hyprmate]
 description = "Own mouse and keyboard for AI agents, next to yours"
 authors = ["Arthur Forster"]
 since_hyprland = 8015 # 0.57.2
-output = "plugin/build/offhand.so"
+output = "plugin/build/hyprmate.so"
 build = ["make -C plugin"]

@@ -3,7 +3,7 @@
 #include "common.hpp"
 
 // The text format of the control protocol, see docs/protocol.md.
-namespace Offhand {
+namespace Hyprmate {
     using Args = std::map<std::string, std::string>;
 
     std::string encode(const std::string& s);

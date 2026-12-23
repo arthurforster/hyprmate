@@ -1,6 +1,6 @@
-# Offhand
+# Hyprmate
 
-Offhand donne aux agents IA leur propre souris, leur propre clavier et une image en direct dans votre
+Hyprmate donne aux agents IA leur propre souris, leur propre clavier et une image en direct dans votre
 session [Hyprland](https://hypr.land) en cours, chacun sur son propre espace de travail. Votre souris,
 votre clavier et votre focus restent à vous : vous continuez à travailler pendant qu'un agent clique et
 tape du texte ailleurs.
@@ -13,7 +13,7 @@ tape du texte ailleurs.
 État : version préliminaire pour Hyprland 0.57.2. Testée jusqu'ici dans une machine virtuelle avec rendu
 logiciel, pas sur de vraies cartes graphiques. Vos retours sont les bienvenus.
 
-## Ce qu'Offhand sait faire
+## Ce qu'Hyprmate sait faire
 
 - Cliquer, faire glisser, faire défiler, saisir n'importe quel texte Unicode et utiliser des raccourcis
   clavier, sur un espace de travail qui n'a pas besoin d'être visible
@@ -27,15 +27,15 @@ logiciel, pas sur de vraies cartes graphiques. Vos retours sont les bienvenus.
   que vous ayez terminé
 - Vous montrer quelque chose à l'écran avec un cadre, un cercle ou une flèche
 - Arrêter tous les agents avec une seule touche
-- Afficher un espace de travail en direct dans une fenêtre (`offhand view`), l'enregistrer en vidéo
-  (`offhand record`) ou en sauvegarder une image (`offhand shot`)
+- Afficher un espace de travail en direct dans une fenêtre (`hyprmate view`), l'enregistrer en vidéo
+  (`hyprmate record`) ou en sauvegarder une image (`hyprmate shot`)
 
-Le projet se compose d'un plugin Hyprland et d'un programme, `offhand`, qui est un serveur
+Le projet se compose d'un plugin Hyprland et d'un programme, `hyprmate`, qui est un serveur
 [MCP](https://modelcontextprotocol.io) pour Claude Code et tout autre client MCP.
 
 ## Comparaison avec d'autres solutions
 
-| | Offhand | Outils de saisie (ydotool, wtype) | Compositeur imbriqué ou VM |
+| | Hyprmate | Outils de saisie (ydotool, wtype) | Compositeur imbriqué ou VM |
 |---|---|---|---|
 | Vous pouvez continuer à travailler en même temps | oui | non, ils agissent sur votre pointeur ou sur la fenêtre qui a le focus | oui |
 | Utilise vos fenêtres ouvertes et vos comptes déjà connectés | oui | oui | non, les programmes sont lancés à part |
@@ -49,7 +49,7 @@ Le projet se compose d'un plugin Hyprland et d'un programme, `offhand`, qui est 
 - Hyprland **0.57.2**, exactement cette version
 - Arch Linux, CachyOS ou une autre distribution avec un compilateur, Rust 1.88 ou plus récent et les
   fichiers d'en-tête d'Hyprland
-- `ffmpeg`, uniquement pour `offhand record`
+- `ffmpeg`, uniquement pour `hyprmate record`
 
 ## Installation
 
@@ -63,8 +63,8 @@ ce dépôt :
 
 ```sh
 sudo pacman -S --needed base-devel git
-git clone https://github.com/arthurforster/hyprpointer.git offhand
-cd offhand/packaging
+git clone https://github.com/arthurforster/Hyprmate.git hyprmate
+cd hyprmate/packaging
 makepkg -si
 ```
 
@@ -72,7 +72,7 @@ Ajoutez ensuite cette ligne à votre configuration Hyprland, `~/.config/hypr/hyp
 chargé dès que vous enregistrez le fichier, puis à chaque ouverture de session.
 
 ```lua
-hl.plugin.load("/usr/lib/offhand/offhand.so")
+hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
 ```
 
 ### Avec hyprpm
@@ -80,9 +80,9 @@ hl.plugin.load("/usr/lib/offhand/offhand.so")
 ```sh
 sudo pacman -S --needed base-devel git rust hyprpm
 hyprpm update
-hyprpm add https://github.com/arthurforster/hyprpointer
-hyprpm enable offhand
-cargo install --locked --git https://github.com/arthurforster/hyprpointer offhand
+hyprpm add https://github.com/arthurforster/Hyprmate
+hyprpm enable hyprmate
+cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
 `cargo` place le programme dans `~/.cargo/bin`, qui doit figurer dans votre `PATH`. Pour charger le
@@ -95,7 +95,7 @@ hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
 ### Vérifier l'installation
 
 ```sh
-offhand doctor
+hyprmate doctor
 ```
 
 Cette commande indique tout ce qui manque et comment y remédier.
@@ -110,36 +110,36 @@ peuvent plus travailler tant que vous ne l'avez pas recompilé :
 - hyprpm : `hyprpm update`
 
 Fermez ensuite votre session et reconnectez-vous. Si la nouvelle version d'Hyprland a modifié quelque
-chose dont le plugin se sert, la compilation échoue jusqu'à la sortie d'une nouvelle version d'Offhand.
+chose dont le plugin se sert, la compilation échoue jusqu'à la sortie d'une nouvelle version d'Hyprmate.
 
 ## Connecter un client
 
 Claude Code, pour tous vos projets :
 
 ```sh
-claude mcp add --scope user offhand -- offhand mcp
+claude mcp add --scope user hyprmate -- hyprmate mcp
 ```
 
-Tout autre client MCP : lancez `offhand mcp` comme serveur stdio.
+Tout autre client MCP : lancez `hyprmate mcp` comme serveur stdio.
 
 ## Première utilisation
 
 Démarrez une nouvelle session Claude Code et demandez quelque chose :
 
-> Utilise offhand : ouvre un éditeur de texte sur un espace de travail vide, écris un court poème et
+> Utilise hyprmate : ouvre un éditeur de texte sur un espace de travail vide, écris un court poème et
 > montre-moi le résultat.
 
 > Sur l'espace de travail 2, regarde la fenêtre ouverte et dis-moi ce qui y est écrit.
 
 Claude Code demande votre accord avant d'utiliser un outil, tant que vous ne l'avez pas autorisé. Pour
-regarder l'agent travailler, lancez `offhand view` dans un terminal ou passez simplement sur l'espace de
+regarder l'agent travailler, lancez `hyprmate view` dans un terminal ou passez simplement sur l'espace de
 travail.
 
 Pour le web, donnez à chaque agent son propre profil de navigateur. Sinon, la page risque de s'ouvrir
 dans le navigateur que vous êtes en train d'utiliser :
 
-> Utilise offhand sur un espace de travail vide, lance
-> `chromium --user-data-dir=$HOME/.local/share/offhand/chromium` et regarde la météo.
+> Utilise hyprmate sur un espace de travail vide, lance
+> `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium` et regarde la météo.
 
 ## Touche d'arrêt
 
@@ -147,11 +147,11 @@ Ajoutez ceci à `~/.config/hypr/hyprland.lua`. La touche arrête tous les agents
 ce qu'ils maintiennent enfoncé ; un nouvel appui les laisse reprendre.
 
 ```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.offhand.toggle() end)
+hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
 ```
 
-Il existe aussi `hl.plugin.offhand.stop()` et `hl.plugin.offhand.resume()` et, dans un terminal,
-`offhand stop` et `offhand resume`. Les programmes lancés par un agent continuent de tourner.
+Il existe aussi `hl.plugin.hyprmate.stop()` et `hl.plugin.hyprmate.resume()` et, dans un terminal,
+`hyprmate stop` et `hyprmate resume`. Les programmes lancés par un agent continuent de tourner.
 
 Hyprland 0.57 ne lit plus l'ancien `hyprland.conf`, il n'y a donc que la forme Lua.
 
@@ -160,8 +160,8 @@ Hyprland 0.57 ne lit plus l'ancien `hyprland.conf`, il n'y a donc que la forme L
 Plugin, dans `hyprland.lua`, ici avec les valeurs par défaut :
 
 ```lua
-if hl.plugin.offhand then
-    hl.config({ plugin = { offhand = {
+if hl.plugin.hyprmate then
+    hl.config({ plugin = { hyprmate = {
         glide_ms    = 140,  -- temps que met un pointeur d'agent visible pour parcourir 600 px, 0 = saut
         grace_ms    = 1200, -- temps d'attente d'un agent après que vous avez utilisé son espace de travail
         show_cursor = 1,    -- dessiner les pointeurs des agents
@@ -175,16 +175,16 @@ Si vous avez activé `ecosystem.enforce_permissions`, le plugin et les images on
 (adaptez les chemins si vous utilisez hyprpm et cargo) et d'un redémarrage d'Hyprland :
 
 ```lua
-hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
-hl.permission("/usr/bin/offhand", "screencopy", "allow")
+hl.permission("/usr/lib/hyprmate/hyprmate.so", "plugin", "allow")
+hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 ```
 
-Avec la seconde règle, tout programme de votre utilisateur peut capturer l'écran en lançant `offhand`,
+Avec la seconde règle, tout programme de votre utilisateur peut capturer l'écran en lançant `hyprmate`,
 sans que Hyprland vous demande votre accord.
 
-`offhand mcp` accepte `--max-edge N` (côté le plus long des images, 1568 par défaut, 0 = taille réelle),
+`hyprmate mcp` accepte `--max-edge N` (côté le plus long des images, 1568 par défaut, 0 = taille réelle),
 `--quality N` (JPEG, 80 par défaut) et `--everything` (images avec fond d'écran, barres et
-notifications). Des images plus petites coûtent moins de tokens. `offhand --help` affiche toutes les
+notifications). Des images plus petites coûtent moins de tokens. `hyprmate --help` affiche toutes les
 commandes.
 
 ## Fonctionnement
@@ -192,10 +192,10 @@ commandes.
 ```mermaid
 flowchart LR
     You([Votre souris et votre clavier]) --> Yours[Vos fenêtres]
-    Agent[Claude Code ou un autre client MCP] <-->|MCP| Driver[offhand mcp]
+    Agent[Claude Code ou un autre client MCP] <-->|MCP| Driver[hyprmate mcp]
     subgraph Hyprland
         Yours
-        Plugin[Plugin Offhand] -->|pointeur et clavier propres| Theirs[Fenêtres sur l'espace de travail de l'agent]
+        Plugin[Plugin Hyprmate] -->|pointeur et clavier propres| Theirs[Fenêtres sur l'espace de travail de l'agent]
     end
     Driver -->|socket Unix| Plugin
     Theirs -->|images| Driver
@@ -220,21 +220,21 @@ entre les deux parties est documenté (en anglais).
   seul presse-papiers. Des profils de navigateur séparés évitent ce problème.
 - **L'écran doit être allumé.** S'il est éteint (DPMS), il n'y a pas d'images.
 - **Une session verrouillée** ne peut pas être utilisée par les agents.
-- **Vitesse :** l'essentiel du temps est consacré à la réflexion du modèle d'IA, pas à Offhand. Le modèle
-  reçoit des images isolées ; la vidéo en direct est destinée aux humains. Ce que coûte Offhand lui-même
+- **Vitesse :** l'essentiel du temps est consacré à la réflexion du modèle d'IA, pas à Hyprmate. Le modèle
+  reçoit des images isolées ; la vidéo en direct est destinée aux humains. Ce que coûte Hyprmate lui-même
   est mesuré pour le [plugin](../performance-plugin.md) et pour le [programme](../performance-driver.md)
   (en anglais).
 
 ## Sécurité
 
 - **Un agent agit comme si c'était vous.** Il peut lancer n'importe quel programme avec vos droits et
-  accéder à tout ce à quoi vos programmes ont accès. Offhand n'est pas une sandbox. Pour les tâches
+  accéder à tout ce à quoi vos programmes ont accès. Hyprmate n'est pas une sandbox. Pour les tâches
   auxquelles vous ne faites pas confiance, utilisez une machine virtuelle ou un compte utilisateur
   séparé.
 - **Des images quittent votre ordinateur.** Les images de l'espace de travail de l'agent, les titres des
-  fenêtres et le texte saisi sont envoyés à votre fournisseur d'IA. Offhand lui-même n'établit aucune
+  fenêtres et le texte saisi sont envoyés à votre fournisseur d'IA. Hyprmate lui-même n'établit aucune
   connexion réseau.
-- **Du texte affiché à l'écran peut tenter de donner des ordres à l'agent.** Offhand indique au modèle de
+- **Du texte affiché à l'écran peut tenter de donner des ordres à l'agent.** Hyprmate indique au modèle de
   le traiter comme des données, mais ce n'est pas une garantie. Soyez prudent avec les sites web et les
   e-mails, et laissez activées les demandes de confirmation de votre client MCP.
 - **Le plugin s'exécute à l'intérieur d'Hyprland.** Un bug dans le plugin peut faire planter votre

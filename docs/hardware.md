@@ -1,6 +1,6 @@
 # Testing on a real computer
 
-Offhand was developed in a virtual machine without a graphics card. This runs all tests and measurements
+Hyprmate was developed in a virtual machine without a graphics card. This runs all tests and measurements
 on a real one and writes a report. It takes about 15 minutes, most of it without you.
 
 The tests move the mouse, type, and close windows. They therefore run as a separate user, on another
@@ -21,29 +21,29 @@ Tests whose program is missing are skipped, so the last six are optional.
 1. Build, as yourself:
 
    ```sh
-   git clone https://github.com/arthurforster/hyprpointer.git offhand
-   cd offhand
+   git clone https://github.com/arthurforster/Hyprmate.git hyprmate
+   cd hyprmate
    tests/hardware.sh prepare
    ```
 
-2. Create the user `offhand-test` and choose a password for it:
+2. Create the user `hyprmate-test` and choose a password for it:
 
    ```sh
    sudo tests/hardware.sh setup
    ```
 
-3. Press **Ctrl+Alt+F3**, log in as `offhand-test` and enter:
+3. Press **Ctrl+Alt+F3**, log in as `hyprmate-test` and enter:
 
    ```sh
-   /var/tmp/offhand-test/hardware.sh start
+   /var/tmp/hyprmate-test/hardware.sh start
    ```
 
    Hands off mouse and keyboard until the text console is back. If something hangs, **Ctrl+Alt+Q** ends the
    session. If that does not help either, Hyprland itself hangs and no key reaches it: run
-   `sudo pkill -KILL -u offhand-test` over ssh, or restart the computer.
+   `sudo pkill -KILL -u hyprmate-test` over ssh, or restart the computer.
 
 4. Enter `exit` and go back to your desktop with **Ctrl+Alt+F1** or **F2**. The report is in
-   `/var/tmp/offhand-test/report`:
+   `/var/tmp/hyprmate-test/report`:
 
    | File | Content |
    |---|---|
@@ -69,5 +69,5 @@ folder and tell it:
 > docs/reports/hardware-<graphics card>.md with system, measurements and results. Before you commit it,
 > check that it contains nothing personal.
 
-To try the real thing afterwards, install Offhand as described in the README, connect it, and give Claude
+To try the real thing afterwards, install Hyprmate as described in the README, connect it, and give Claude
 Code a small task on another workspace while you keep working.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measures the running plugin and driver on a hidden workspace: python latency.py [ROUNDS]
 
-Needs OFFHAND (path of the program) for the part about pictures. Opens and closes windows of its own only.
+Needs HYPRMATE (path of the program) for the part about pictures. Opens and closes windows of its own only.
 """
 
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from client import Agent
-from run import Mcp, offhand
+from run import Mcp, hyprmate
 
 
 def show(name, times):
@@ -62,7 +62,7 @@ def cpu_seconds(pid):
 
 def pictures(rounds):
     print("the whole chain, from the MCP call to the picture in the answer")
-    m = Mcp(offhand())
+    m = Mcp(hyprmate())
     m.tool("attach", workspace="2")
     m.tool("launch", command="foot -a robot sh -c 'exec cat'", wait_ms=20000)
     typing, looking = [], []
@@ -75,7 +75,7 @@ def pictures(rounds):
     before = cpu_seconds(hyprland), cpu_seconds(m.proc.pid)
     time.sleep(10)
     after = cpu_seconds(hyprland), cpu_seconds(m.proc.pid)
-    print(f"  10 s without work: Hyprland {after[0] - before[0]:.2f} s CPU, offhand {after[1] - before[1]:.2f} s CPU")
+    print(f"  10 s without work: Hyprland {after[0] - before[0]:.2f} s CPU, hyprmate {after[1] - before[1]:.2f} s CPU")
     m.close()
 
 
@@ -88,10 +88,10 @@ def video():
     hyprland = subprocess.check_output(["pidof", "Hyprland"], text=True).split()[0]
     before = cpu_seconds(hyprland)
     with tempfile.TemporaryDirectory() as folder:
-        command = [offhand(), "record", "2", "-o", f"{folder}/video.mp4", "--fps", "60", "--seconds", "10"]
+        command = [hyprmate(), "record", "2", "-o", f"{folder}/video.mp4", "--fps", "60", "--seconds", "10"]
         record = subprocess.Popen(command, stderr=subprocess.PIPE, text=True)
         time.sleep(9)
-        print(f"  after 9 s: offhand {cpu_seconds(record.pid):.2f} s CPU, Hyprland {cpu_seconds(hyprland) - before:.2f} s CPU")
+        print(f"  after 9 s: hyprmate {cpu_seconds(record.pid):.2f} s CPU, Hyprland {cpu_seconds(hyprland) - before:.2f} s CPU")
         print("  " + record.communicate()[1].strip().splitlines()[-1])
     for w in a.do("windows"):
         a.do("close", win=w["addr"])

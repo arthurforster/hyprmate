@@ -63,7 +63,7 @@ def plugin(action, path):
     """Loads or unloads the plugin. hyprctl gives up after 5 s, so look at the result, not at its answer."""
 
     def done():
-        if ("offhand" in ctl("plugin", "list")) == (action == "load"):
+        if ("hyprmate" in ctl("plugin", "list")) == (action == "load"):
             return True
         ctl("plugin", action, path)
         return False
@@ -79,7 +79,7 @@ class Session:
     """Windows and files of one test."""
 
     def __init__(self, human):
-        self.human, self.dir, self.agents, self.procs = human, tempfile.mkdtemp(prefix="offhand-"), [], []
+        self.human, self.dir, self.agents, self.procs = human, tempfile.mkdtemp(prefix="hyprmate-"), [], []
 
     def file(self, name):
         try:
@@ -645,7 +645,7 @@ def human_first(s):
     a = s.agent("one", 1)
     a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
     window(a, "robot")
-    ctl("eval", "hl.config({ plugin = { offhand = { grace_ms = 5000 } } })")
+    ctl("eval", "hl.config({ plugin = { hyprmate = { grace_ms = 5000 } } })")
     try:
         s.human.click(0.5, 0.5)
         s.human.type("human")
@@ -653,7 +653,7 @@ def human_first(s):
         start = time.time()
         reply = a.do("type", text=" agent\n")
     finally:
-        ctl("eval", "hl.config({ plugin = { offhand = { grace_ms = 1200 } } })")
+        ctl("eval", "hl.config({ plugin = { hyprmate = { grace_ms = 1200 } } })")
     assert reply.get("user") == "1" and time.time() - start > 1, reply
     s.expect("agent", "human agent\n")
 
@@ -697,16 +697,16 @@ def stop_and_resume(s):
     a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
     window(a, "robot")
     pending = a.send("type", text="x" * 20000)
-    ctl("offhand", "stop")
+    ctl("hyprmate", "stop")
     ok, reply, _ = a.wait(pending)
     assert not ok and reply["code"] == "stopped", reply
     refused(a, "stopped", "type", text="no")
-    ctl("offhand", "resume")
+    ctl("hyprmate", "resume")
     a.do("key", keys="Return")
-    ctl("eval", 'hl.bind("SUPER + F12", function() hl.plugin.offhand.toggle() end)')
+    ctl("eval", 'hl.bind("SUPER + F12", function() hl.plugin.hyprmate.toggle() end)')
     for state in ("stopped", "running"):
         s.human.key("super+f12")
-        until(lambda want=state: want in ctl("offhand", "status"), f"{state} after the key")
+        until(lambda want=state: want in ctl("hyprmate", "status"), f"{state} after the key")
     a.do("key", keys="Return")
 
 
@@ -717,7 +717,7 @@ def held_key(s):
     a = s.agent("one", 2)
     a.do("spawn", cmd=f"foot -a robot sh -c 'stty -icanon -echo; exec cat > {s.dir}/agent'")
     window(a, "robot")
-    for command in (lambda: ctl("offhand", "stop"), lambda: a.do("cancel")):
+    for command in (lambda: ctl("hyprmate", "stop"), lambda: a.do("cancel")):
         a.send("key", keys="b", hold=9000)
         before = len(s.file("agent"))
         until(lambda n=before: len(s.file("agent")) > n + 2, "the key repeats")
@@ -726,7 +726,7 @@ def held_key(s):
         count = len(s.file("agent"))
         time.sleep(1 * SLOW)
         equal(len(s.file("agent")), count, "characters after letting go")
-        ctl("offhand", "resume")
+        ctl("hyprmate", "resume")
     key_repeat(0)
 
 
@@ -740,8 +740,8 @@ def last_words(s):
         a.close()
     finally:
         os.kill(hyprland_pid(), signal.SIGCONT)
-    until(lambda: "(stopped)" in ctl("offhand", "status"), "stopped")
-    ctl("offhand", "resume")
+    until(lambda: "(stopped)" in ctl("hyprmate", "status"), "stopped")
+    ctl("hyprmate", "resume")
 
 
 @test
@@ -848,7 +848,7 @@ def errors(s):
         refused(a, code, command, **args)
     b = Agent("evil\x1b[31m\nagent")
     s.agents.append(b)
-    assert "\x1b" not in ctl("offhand", "status") and "evil" in ctl("offhand", "status"), "control characters in a name"
+    assert "\x1b" not in ctl("hyprmate", "status") and "evil" in ctl("hyprmate", "status"), "control characters in a name"
 
 
 @test
@@ -964,7 +964,7 @@ def garbage(s):
         raise AssertionError("an endless line was accepted")
     except OSError:
         pass
-    until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers", 10)
+    until(lambda: "running" in ctl("hyprmate", "status"), "Hyprland answers", 10)
     for a in s.agents[1:]:
         a.close()
     b = until(lambda: s.agent("after", 2), "a new agent")
@@ -982,7 +982,7 @@ def never_reads(s):
             a.sock.sendall(b"1 status\n" * 1000)
     except OSError:
         pass
-    until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers", 20)
+    until(lambda: "running" in ctl("hyprmate", "status"), "Hyprland answers", 20)
     assert hyprland_memory() - before < 30, f"{hyprland_memory() - before} MB more"
 
 
@@ -991,7 +991,7 @@ def limits(s):
     """Too many connections, commands and marks."""
     before = hyprland_memory()
     crowd = [Agent(hello=False) for _ in range(100)]
-    until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers")
+    until(lambda: "running" in ctl("hyprmate", "status"), "Hyprland answers")
     for c in crowd:
         c.close()
 
@@ -1007,16 +1007,16 @@ def limits(s):
 
     for _ in range(50):
         a.do("mark", x=10, y=10, w=1e300, h=1e300, text="ä" * 100_000, ms=3000)
-    until(lambda: "running" in ctl("offhand", "status"), "Hyprland answers")
+    until(lambda: "running" in ctl("hyprmate", "status"), "Hyprland answers")
     assert hyprland_memory() - before < 100, f"{hyprland_memory() - before} MB more"
 
 
 @test
 def reload_plugin(s):
-    """Unloading while agents are at work; needs OFFHAND_PLUGIN=/path/to/offhand.so."""
-    path = os.environ.get("OFFHAND_PLUGIN")
+    """Unloading while agents are at work; needs HYPRMATE_PLUGIN=/path/to/hyprmate.so."""
+    path = os.environ.get("HYPRMATE_PLUGIN")
     if not path:
-        raise unittest.SkipTest("OFFHAND_PLUGIN is not set")
+        raise unittest.SkipTest("HYPRMATE_PLUGIN is not set")
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
     typed = ""
     for i in range(3):
@@ -1035,35 +1035,35 @@ def reload_plugin(s):
         s.agents.clear()
     s.expect("human", typed)
 
-    ctl("offhand", "stop")
+    ctl("hyprmate", "stop")
     plugin("unload", path)
     plugin("load", path)
     a = s.agent("one", 2)
     refused(a, "stopped", "click", x=100, y=100)
-    ctl("offhand", "resume")
+    ctl("hyprmate", "resume")
 
 
 @test
 def second_copy(s):
     """Loading another copy fails cleanly and leaves the first one alone."""
-    path = os.environ.get("OFFHAND_PLUGIN")
+    path = os.environ.get("HYPRMATE_PLUGIN")
     if not path:
-        raise unittest.SkipTest("OFFHAND_PLUGIN is not set")
+        raise unittest.SkipTest("HYPRMATE_PLUGIN is not set")
     shutil.copy(path, f"{s.dir}/copy.so")
     ctl("plugin", "load", f"{s.dir}/copy.so")
     time.sleep(1 * SLOW)
-    equal(ctl("plugin", "list").count("Plugin offhand"), 1, "plugins")
+    equal(ctl("plugin", "list").count("Plugin hyprmate"), 1, "plugins")
     s.agent("one", 2)
 
 
 class Mcp:
-    """`offhand mcp` with a client that does what Claude Code does."""
+    """`hyprmate mcp` with a client that does what Claude Code does."""
 
     def __init__(self, program):
         self.proc = subprocess.Popen([program, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.last = 0
         info = self.request("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "robot", "version": "1"})
-        equal(info["serverInfo"]["name"], "offhand", "server")
+        equal(info["serverInfo"]["name"], "hyprmate", "server")
         self.send(method="notifications/initialized")
 
     def send(self, **message):
@@ -1112,10 +1112,10 @@ def need(*programs):
             raise unittest.SkipTest(f"{p} is not installed")
 
 
-def offhand():
-    program = os.environ.get("OFFHAND", "offhand")
+def hyprmate():
+    program = os.environ.get("HYPRMATE", "hyprmate")
     if not shutil.which(program):
-        raise unittest.SkipTest("offhand is not in the PATH and OFFHAND is not set")
+        raise unittest.SkipTest("hyprmate is not in the PATH and HYPRMATE is not set")
     return program
 
 
@@ -1130,7 +1130,7 @@ def program(s):
     """The real chain: MCP client, driver, plugin, windows, picture. The human types meanwhile."""
     red, blue = (192, 32, 64), (32, 64, 192)
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
-    one, two = Mcp(offhand()), Mcp(offhand())
+    one, two = Mcp(hyprmate()), Mcp(hyprmate())
     try:
         one.tool("attach", workspace="2")
         two.tool("attach", workspace="empty")
@@ -1161,14 +1161,14 @@ def program(s):
         one.close()
         two.close()
     equal(query("activeworkspace")["id"], 1, "workspace of the human")
-    until(lambda: "agent" not in ctl("offhand", "status"), "agents gone")
+    until(lambda: "agent" not in ctl("hyprmate", "status"), "agents gone")
 
 
 @test
 def viewer(s):
-    """`offhand shot`, `view` and `record` of a hidden workspace."""
+    """`hyprmate shot`, `view` and `record` of a hidden workspace."""
     need("ffmpeg")
-    green, run = (32, 160, 64), offhand()
+    green, run = (32, 160, 64), hyprmate()
     a = s.agent("one", 2)
     a.do("spawn", cmd=colored(s, "green", green))
     window(a, "green")

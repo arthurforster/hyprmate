@@ -1,7 +1,7 @@
 //! Runs an MCP server through a fixed session against the fake plugin and synthetic pictures, for profilers:
 //!
 //!     cargo build --release --features synthetic --examples --bins
-//!     load ACTS IDLE_SECONDS strace -f -c target/release/offhand mcp
+//!     load ACTS IDLE_SECONDS strace -f -c target/release/hyprmate mcp
 //!
 //! Prints how long the answers took, and what the process looked like while idle.
 
@@ -18,17 +18,17 @@ fn main() {
     let [acts, idle, program, rest @ ..] = &args[..] else { panic!("usage: load ACTS IDLE_SECONDS PROGRAM [ARGS]") };
     let (acts, idle): (u32, f64) = (acts.parse().unwrap(), idle.parse().unwrap());
 
-    let runtime = std::env::temp_dir().join(format!("offhand-load-{}", std::process::id()));
+    let runtime = std::env::temp_dir().join(format!("hyprmate-load-{}", std::process::id()));
     let dir = runtime.join("hypr/sig");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("hyprland.lock"), format!("{}\nwayland-9\n", std::process::id())).unwrap();
-    let _fake = fake::Fake::start(&dir.join(".offhand.sock"), fake::Options { width: 1600.0, height: 900.0, scale: 1.6, ..Default::default() });
+    let _fake = fake::Fake::start(&dir.join(".hyprmate.sock"), fake::Options { width: 1600.0, height: 900.0, scale: 1.6, ..Default::default() });
 
     let start = Instant::now();
     let mut command = Command::new(program);
     command.args(rest).env("XDG_RUNTIME_DIR", &runtime).env_remove("HYPRLAND_INSTANCE_SIGNATURE");
-    if std::env::var_os("OFFHAND_SYNTHETIC").is_none() {
-        command.env("OFFHAND_SYNTHETIC", "2560x1440");
+    if std::env::var_os("HYPRMATE_SYNTHETIC").is_none() {
+        command.env("HYPRMATE_SYNTHETIC", "2560x1440");
     }
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut input = child.stdin.take().unwrap();

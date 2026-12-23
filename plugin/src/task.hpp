@@ -4,7 +4,7 @@
 #include <exception>
 #include <utility>
 
-namespace Offhand {
+namespace Hyprmate {
     // Minimal lazy coroutine. Destroying a Task destroys everything it is waiting for, so
     // cancelling a running command is just dropping its root Task.
     class Task {

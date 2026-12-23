@@ -38,7 +38,7 @@ jobs:
         run: |
           read -ra flags <<< "$(pkg-config --cflags hyprland pangocairo)"
           printf '%s\0' src/*.cpp | xargs -0 -P"$(nproc)" -I{} clang-tidy --quiet {} -- \
-            -std=c++2b -fno-access-control -DWLR_USE_UNSTABLE '-DOFFHAND_VERSION=""' "${flags[@]}"
+            -std=c++2b -fno-access-control -DWLR_USE_UNSTABLE '-DHYPRMATE_VERSION=""' "${flags[@]}"
 
   driver:
     runs-on: ubuntu-latest

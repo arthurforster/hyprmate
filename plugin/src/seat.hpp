@@ -5,7 +5,7 @@
 // Sends wl_pointer / wl_keyboard events straight to one client, next to Hyprland's own seat
 // state. Hyprland keeps believing that only the human's device has focus; everything the
 // human's focus needs to survive that is in CAgent (borrowing) and CManager (handing back).
-namespace Offhand::Seat {
+namespace Hyprmate::Seat {
     // Time stamp of the next events; 0 = now. Keeps a double click a double click even when the
     // machine is too busy to send it at the right pace.
     inline uint32_t timeOverride = 0;

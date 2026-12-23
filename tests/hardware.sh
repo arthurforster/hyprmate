@@ -1,9 +1,9 @@
 #!/bin/bash
-# Tests and measures Offhand on a real computer, in a session of its own. See docs/hardware.md.
+# Tests and measures Hyprmate on a real computer, in a session of its own. See docs/hardware.md.
 set -euo pipefail
 
-dir=/var/tmp/offhand-test
-user=offhand-test
+dir=/var/tmp/hyprmate-test
+user=hyprmate-test
 report=$dir/report
 
 # As yourself, in your normal session: builds everything and puts it where the test user can read it.
@@ -12,7 +12,7 @@ prepare() {
   make -C plugin
   cargo build --release --locked --manifest-path driver/Cargo.toml
   mkdir -p "$dir"
-  install -m 755 plugin/build/offhand.so driver/target/release/offhand tests/hardware.sh "$dir/"
+  install -m 755 plugin/build/hyprmate.so driver/target/release/hyprmate tests/hardware.sh "$dir/"
   install -m 644 tests/*.{py,lua,html,conf} "$dir/"
   git rev-parse HEAD >"$dir/commit"
   chmod 755 "$dir"
@@ -43,7 +43,7 @@ start() {
 
 # Nothing that identifies the computer: no serial numbers, no host name.
 system() {
-  echo "offhand $(cat "$dir/commit")"
+  echo "hyprmate $(cat "$dir/commit")"
   hyprctl version | head -1
   echo "kernel $(uname -r)"
   grep -m1 "model name" /proc/cpuinfo | sed 's/.*: //'
@@ -62,13 +62,13 @@ for m in json.load(sys.stdin)[1:]: print(m["name"])' | while read -r name; do
 
 # Started by the session itself.
 inside() {
-  export OFFHAND=$dir/offhand OFFHAND_PLUGIN=$dir/offhand.so PYTHONDONTWRITEBYTECODE=1
+  export HYPRMATE=$dir/hyprmate HYPRMATE_PLUGIN=$dir/hyprmate.so PYTHONDONTWRITEBYTECODE=1
   cd "$dir"
   sleep 3
   system &>"$report/system.txt" || true
   {
-    hyprctl plugin load "$OFFHAND_PLUGIN"
-    "$OFFHAND" doctor
+    hyprctl plugin load "$HYPRMATE_PLUGIN"
+    "$HYPRMATE" doctor
   } &>"$report/doctor.txt" || true
   one_monitor &>/dev/null || true
   timeout 300 python3 latency.py &>"$report/latency.txt" || echo "exit code $?" >>"$report/latency.txt"

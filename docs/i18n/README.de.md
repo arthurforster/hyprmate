@@ -1,6 +1,6 @@
-# Offhand
+# Hyprmate
 
-Offhand gibt KI-Agenten eine eigene Maus, eine eigene Tastatur und ein Live-Bild in deiner laufenden
+Hyprmate gibt KI-Agenten eine eigene Maus, eine eigene Tastatur und ein Live-Bild in deiner laufenden
 [Hyprland](https://hypr.land)-Sitzung, jedem auf einem eigenen Workspace. Deine Maus, deine Tastatur und
 dein Fokus bleiben bei dir: Du arbeitest weiter, während ein Agent woanders klickt und tippt.
 
@@ -24,15 +24,15 @@ getestet, noch nicht auf echten Grafikkarten. Rückmeldungen sind willkommen.
 - Dir Vorrang lassen: Benutzt du selbst den Workspace eines Agenten, wartet er, bis du fertig bist
 - Dir etwas mit Rahmen, Kreis oder Pfeil auf dem Bildschirm zeigen
 - Alle Agenten mit einer Taste anhalten
-- Einen Workspace live in einem Fenster zeigen (`offhand view`), aufnehmen (`offhand record`) oder als
-  Bild speichern (`offhand shot`)
+- Einen Workspace live in einem Fenster zeigen (`hyprmate view`), aufnehmen (`hyprmate record`) oder als
+  Bild speichern (`hyprmate shot`)
 
-Es besteht aus einem Hyprland-Plugin und einem Programm, `offhand`. Das Programm ist ein
+Es besteht aus einem Hyprland-Plugin und einem Programm, `hyprmate`. Das Programm ist ein
 [MCP](https://modelcontextprotocol.io)-Server für Claude Code und jeden anderen MCP-Client.
 
 ## Vergleich mit anderen Wegen
 
-| | Offhand | Eingabewerkzeuge (ydotool, wtype) | Verschachtelter Compositor oder VM |
+| | Hyprmate | Eingabewerkzeuge (ydotool, wtype) | Verschachtelter Compositor oder VM |
 |---|---|---|---|
 | Du kannst nebenher weiterarbeiten | ja | nein, sie bedienen deinen Zeiger oder dein aktives Fenster | ja |
 | Nutzt deine offenen Fenster und Anmeldungen | ja | ja | nein, Programme werden eigens gestartet |
@@ -46,7 +46,7 @@ Es besteht aus einem Hyprland-Plugin und einem Programm, `offhand`. Das Programm
 - Hyprland **0.57.2**, genau diese Version
 - Arch Linux, CachyOS oder eine andere Distribution mit Compiler, Rust 1.88 oder neuer und den
   Hyprland-Headern
-- `ffmpeg`, nur für `offhand record`
+- `ffmpeg`, nur für `hyprmate record`
 
 ## Installation
 
@@ -59,8 +59,8 @@ Installiert beide Teile. Das Paket ist noch nicht im AUR, deshalb baust du es au
 
 ```sh
 sudo pacman -S --needed base-devel git
-git clone https://github.com/arthurforster/hyprpointer.git offhand
-cd offhand/packaging
+git clone https://github.com/arthurforster/Hyprmate.git hyprmate
+cd hyprmate/packaging
 makepkg -si
 ```
 
@@ -68,7 +68,7 @@ Dann kommt diese Zeile in deine Hyprland-Konfiguration, `~/.config/hypr/hyprland
 geladen, sobald du die Datei speicherst, und danach bei jeder Anmeldung.
 
 ```lua
-hl.plugin.load("/usr/lib/offhand/offhand.so")
+hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
 ```
 
 ### Mit hyprpm
@@ -76,9 +76,9 @@ hl.plugin.load("/usr/lib/offhand/offhand.so")
 ```sh
 sudo pacman -S --needed base-devel git rust hyprpm
 hyprpm update
-hyprpm add https://github.com/arthurforster/hyprpointer
-hyprpm enable offhand
-cargo install --locked --git https://github.com/arthurforster/hyprpointer offhand
+hyprpm add https://github.com/arthurforster/Hyprmate
+hyprpm enable hyprmate
+cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
 `cargo` legt das Programm in `~/.cargo/bin` ab, dieser Ordner muss in deinem `PATH` stehen. Damit das
@@ -91,7 +91,7 @@ hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
 ### Prüfen
 
 ```sh
-offhand doctor
+hyprmate doctor
 ```
 
 Das nennt alles, was fehlt, und wie du es behebst.
@@ -106,35 +106,35 @@ arbeiten, wenn du es neu gebaut hast:
 - hyprpm: `hyprpm update`
 
 Danach einmal ab- und wieder anmelden. Hat das neue Hyprland etwas geändert, was das Plugin braucht,
-schlägt der Bau fehl, bis es eine neue Version von Offhand gibt.
+schlägt der Bau fehl, bis es eine neue Version von Hyprmate gibt.
 
 ## Verbinden
 
 Claude Code, für alle deine Projekte:
 
 ```sh
-claude mcp add --scope user offhand -- offhand mcp
+claude mcp add --scope user hyprmate -- hyprmate mcp
 ```
 
-Jeder andere MCP-Client: `offhand mcp` als stdio-Server starten.
+Jeder andere MCP-Client: `hyprmate mcp` als stdio-Server starten.
 
 ## Erste Schritte
 
 Starte eine neue Claude-Code-Sitzung und gib einen Auftrag:
 
-> Nimm offhand: Öffne auf einem leeren Workspace einen Texteditor, schreib ein kurzes Gedicht und zeig mir
+> Nimm hyprmate: Öffne auf einem leeren Workspace einen Texteditor, schreib ein kurzes Gedicht und zeig mir
 > das Ergebnis.
 
 > Schau dir auf Workspace 2 das offene Fenster an und sag mir, was darin steht.
 
-Claude Code fragt vor jedem Werkzeug nach, bis du es erlaubst. Zum Zuschauen startest du `offhand view` in
+Claude Code fragt vor jedem Werkzeug nach, bis du es erlaubst. Zum Zuschauen startest du `hyprmate view` in
 einem Terminal oder wechselst einfach auf den Workspace.
 
 Für das Web gibst du jedem Agenten am besten ein eigenes Browserprofil. Sonst öffnet sich die Seite
 womöglich in dem Browser, den du gerade benutzt:
 
-> Nimm offhand auf einem leeren Workspace, starte
-> `chromium --user-data-dir=$HOME/.local/share/offhand/chromium` und sieh nach, wie das Wetter wird.
+> Nimm hyprmate auf einem leeren Workspace, starte
+> `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium` und sieh nach, wie das Wetter wird.
 
 ## Stopptaste
 
@@ -142,11 +142,11 @@ Das kommt in `~/.config/hypr/hyprland.lua`. Die Taste hält alle Agenten sofort 
 sie gerade gedrückt halten. Noch einmal gedrückt, dürfen sie weitermachen.
 
 ```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.offhand.toggle() end)
+hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
 ```
 
-Es gibt auch `hl.plugin.offhand.stop()` und `hl.plugin.offhand.resume()`, und im Terminal `offhand stop`
-und `offhand resume`. Programme, die ein Agent gestartet hat, laufen weiter.
+Es gibt auch `hl.plugin.hyprmate.stop()` und `hl.plugin.hyprmate.resume()`, und im Terminal `hyprmate stop`
+und `hyprmate resume`. Programme, die ein Agent gestartet hat, laufen weiter.
 
 Hyprland 0.57 liest die alte `hyprland.conf` nicht mehr, deshalb gibt es nur die Lua-Form.
 
@@ -155,8 +155,8 @@ Hyprland 0.57 liest die alte `hyprland.conf` nicht mehr, deshalb gibt es nur die
 Plugin, in `hyprland.lua`, hier mit den Vorgabewerten:
 
 ```lua
-if hl.plugin.offhand then
-    hl.config({ plugin = { offhand = {
+if hl.plugin.hyprmate then
+    hl.config({ plugin = { hyprmate = {
         glide_ms    = 140,  -- so lange gleitet ein sichtbarer Zeiger über 600 px, 0 = springen
         grace_ms    = 1200, -- so lange wartet ein Agent, nachdem du seinen Workspace benutzt hast
         show_cursor = 1,    -- die Zeiger der Agenten zeichnen
@@ -170,26 +170,26 @@ Hast du `ecosystem.enforce_permissions` eingeschaltet, brauchen das Plugin und d
 hyprpm und cargo die Pfade anpassen) und einen Neustart von Hyprland:
 
 ```lua
-hl.permission("/usr/lib/offhand/offhand.so", "plugin", "allow")
-hl.permission("/usr/bin/offhand", "screencopy", "allow")
+hl.permission("/usr/lib/hyprmate/hyprmate.so", "plugin", "allow")
+hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 ```
 
 Mit der zweiten Regel kann jedes Programm deines Benutzers Bilder vom Bildschirm machen, indem es
-`offhand` startet, ohne dass Hyprland dich fragt.
+`hyprmate` startet, ohne dass Hyprland dich fragt.
 
-`offhand mcp` kennt `--max-edge N` (längste Seite der Bilder, Vorgabe 1568, 0 = volle Größe),
+`hyprmate mcp` kennt `--max-edge N` (längste Seite der Bilder, Vorgabe 1568, 0 = volle Größe),
 `--quality N` (JPEG, Vorgabe 80) und `--everything` (Bilder mit Hintergrund, Leisten und
-Benachrichtigungen). Kleinere Bilder kosten weniger Tokens. `offhand --help` zeigt alle Befehle.
+Benachrichtigungen). Kleinere Bilder kosten weniger Tokens. `hyprmate --help` zeigt alle Befehle.
 
 ## So funktioniert es
 
 ```mermaid
 flowchart LR
     You([Deine Maus und Tastatur]) --> Yours[Deine Fenster]
-    Agent[Claude Code oder ein anderer MCP-Client] <-->|MCP| Driver[offhand mcp]
+    Agent[Claude Code oder ein anderer MCP-Client] <-->|MCP| Driver[hyprmate mcp]
     subgraph Hyprland
         Yours
-        Plugin[Offhand-Plugin] -->|eigener Zeiger, eigene Tastatur| Theirs[Fenster auf dem Workspace des Agenten]
+        Plugin[Hyprmate-Plugin] -->|eigener Zeiger, eigene Tastatur| Theirs[Fenster auf dem Workspace des Agenten]
     end
     Driver -->|Unix-Socket| Plugin
     Theirs -->|Bilder| Driver
@@ -214,18 +214,18 @@ auch nichts aufgenommen. Das [Protokoll](../protocol.md) zwischen beiden Teilen 
   Getrennte Browserprofile vermeiden das.
 - **Der Bildschirm muss an sein.** Ist er abgeschaltet (DPMS), gibt es keine Bilder.
 - **Eine gesperrte Sitzung** können Agenten nicht benutzen.
-- **Tempo:** Die meiste Zeit braucht das KI-Modell zum Nachdenken, nicht Offhand. Das Modell bekommt
-  einzelne Bilder, das Live-Video ist für Menschen. Was Offhand selbst kostet, ist für das
+- **Tempo:** Die meiste Zeit braucht das KI-Modell zum Nachdenken, nicht Hyprmate. Das Modell bekommt
+  einzelne Bilder, das Live-Video ist für Menschen. Was Hyprmate selbst kostet, ist für das
   [Plugin](../performance-plugin.md) und das [Programm](../performance-driver.md) gemessen (englisch).
 
 ## Sicherheit
 
 - **Ein Agent handelt als du.** Er kann jedes Programm mit deinen Rechten starten und an alles heran, woran
-  deine Programme herankommen. Offhand schottet nichts ab. Nimm für Aufgaben, denen du nicht traust, eine
+  deine Programme herankommen. Hyprmate schottet nichts ab. Nimm für Aufgaben, denen du nicht traust, eine
   virtuelle Maschine oder ein eigenes Benutzerkonto.
 - **Bilder verlassen deinen Rechner.** Bilder vom Workspace des Agenten, Fenstertitel und getippter Text
-  gehen an deinen KI-Anbieter. Offhand selbst baut keine Netzwerkverbindungen auf.
-- **Text auf dem Bildschirm kann versuchen, dem Agenten Befehle zu geben.** Offhand sagt dem Modell, dass
+  gehen an deinen KI-Anbieter. Hyprmate selbst baut keine Netzwerkverbindungen auf.
+- **Text auf dem Bildschirm kann versuchen, dem Agenten Befehle zu geben.** Hyprmate sagt dem Modell, dass
   es solchen Text nur als Inhalt behandeln soll, eine Garantie ist das nicht. Sei vorsichtig bei Webseiten
   und E-Mails und lass die Rückfragen deines MCP-Clients eingeschaltet.
 - **Das Plugin läuft in Hyprland.** Ein Fehler darin kann deine Sitzung abstürzen lassen.

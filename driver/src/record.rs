@@ -1,4 +1,4 @@
-//! `offhand record`: raw frames to ffmpeg at a constant rate, with the agent's pointer.
+//! `hyprmate record`: raw frames to ffmpeg at a constant rate, with the agent's pointer.
 
 use crate::capture::{Error, Mode};
 use crate::instance::Instance;
@@ -106,7 +106,7 @@ pub fn run(instance: Instance, o: Options) -> Result<(), String> {
                     break;
                 }
                 Some(e) if reported.as_ref() != Some(e) => {
-                    eprintln!("offhand: no new picture: {e}");
+                    eprintln!("hyprmate: no new picture: {e}");
                     reported = Some(e.clone());
                 }
                 _ => {}

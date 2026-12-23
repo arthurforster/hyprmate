@@ -23,15 +23,15 @@ impl Setup {
         let dir = runtime.join("hypr/sig");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("hyprland.lock"), format!("{}\nwayland-9\n", std::process::id())).unwrap();
-        let socket = dir.join(".offhand.sock");
+        let socket = dir.join(".hyprmate.sock");
         let fake = Fake::start(&socket, options);
         Setup { runtime, socket, fake }
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_offhand"));
-        c.args(args).env("XDG_RUNTIME_DIR", &self.runtime).env_remove("HYPRLAND_INSTANCE_SIGNATURE").env("OFFHAND_SYNTHETIC", "2560x1440");
-        c.env("OFFHAND_SYNTHETIC_ERROR", self.runtime.join("error"));
+        let mut c = Command::new(env!("CARGO_BIN_EXE_hyprmate"));
+        c.args(args).env("XDG_RUNTIME_DIR", &self.runtime).env_remove("HYPRLAND_INSTANCE_SIGNATURE").env("HYPRMATE_SYNTHETIC", "2560x1440");
+        c.env("HYPRMATE_SYNTHETIC_ERROR", self.runtime.join("error"));
         c
     }
 

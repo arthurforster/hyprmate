@@ -28,7 +28,7 @@ impl Mcp {
         let id = m.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}));
         let r = m.answer(id);
         assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(r["result"]["serverInfo"]["name"], "offhand");
+        assert_eq!(r["result"]["serverInfo"]["name"], "hyprmate");
         m.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         m
     }
@@ -271,9 +271,9 @@ fn reload_and_unchanged_pictures() {
     std::fs::remove_file(&s.socket).unwrap();
     s.fake.drop_connections();
     let (text, _, error) = m.call("look", json!({}));
-    assert!(error && text.contains("offhand doctor"), "{text}");
+    assert!(error && text.contains("hyprmate doctor"), "{text}");
     let (text, _, error) = m.call("windows", json!({}));
-    assert!(error && text.matches("offhand doctor").count() == 1, "{text}");
+    assert!(error && text.matches("hyprmate doctor").count() == 1, "{text}");
 }
 
 /// What a request of the protocol without `initialize` carries.
@@ -303,7 +303,7 @@ fn both_generations_of_the_protocol() {
     assert_eq!(list["tools"], old["tools"]);
     for r in [&r, &list] {
         assert!(r["resultType"] == "complete" && r["ttlMs"].is_u64() && r["cacheScope"] == "public", "{r}");
-        assert_eq!(r["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "offhand");
+        assert_eq!(r["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "hyprmate");
     }
     let r = ask("tools/call", json!({"name": "attach", "arguments": {"workspace": "2"}, "_meta": meta("2026-07-28")}))["result"].clone();
     assert!(r["resultType"] == "complete" && r["isError"] == false && r["content"][0]["type"] == "image" && r["_meta"].is_object());

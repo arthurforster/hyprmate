@@ -5,7 +5,7 @@
 #[path = "../tests/common/fake.rs"]
 mod fake;
 
-use offhand::instance::Instance;
+use hyprmate::instance::Instance;
 use std::sync::Arc;
 use std::time::Duration;
 

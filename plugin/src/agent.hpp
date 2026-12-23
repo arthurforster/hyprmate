@@ -3,7 +3,7 @@
 #include "args.hpp"
 #include "task.hpp"
 
-namespace Offhand {
+namespace Hyprmate {
     // Where an agent writes replies and events. Implemented by a socket connection.
     class IPeer {
       public:
