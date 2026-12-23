@@ -317,6 +317,109 @@ def shared_pointer(s):
     equal(len(app.log("release", 2)), 3, "releases of the agent")
 
 
+@test
+def human_drives_in(s):
+    """The human's mouse enters a program in which the agent just holds a button."""
+    app = GtkApp(s)
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=app.command("test.shared", 2))
+    until(lambda: len([w for w in a.do("windows") if "test.shared" in w["class"]]) == 2, "two windows", 20)
+    first = next(c for c in query("clients") if c["title"] == "window 1")
+    ctl("eval", f'hl.dispatch(hl.dsp.window.move({{ workspace = "1", follow = false, window = "address:{first["address"]}" }}))')
+    s.human_window("foot", "-a", "human", "cat", cls="human")
+    human, first = (next(c for c in query("clients") if c["title"] == t or c["class"] == t) for t in ("human", "window 1"))
+    m = query("monitors")[0]
+
+    def at(c, y):
+        return (c["at"][0] + c["size"][0] / 2) / m["width"], (c["at"][1] + c["size"][1] * y) / m["height"]
+
+    p = app.point(a, window(a, "test.shared"), "area", 2)
+    for i in range(2):
+        s.human.move(*at(human, 0.5))
+        path = f"{p['x']},{p['y']}:{p['x'] + 60},{p['y'] + 20}"
+        drag = a.send("drag", path=path, ms=9000)
+        until(lambda n=i: len(app.log("down", 2)) == n + 1, "the agent holds the button")
+        s.human.click(*at(first, 0.9))
+        ok, reply, _ = a.wait(drag)
+        assert not ok and reply["code"] == "busy", reply
+        until(lambda n=i: len(app.log("up", 1)) == n + 1, "the human's click")
+        equal(len(app.log("up", 2)), i + 1, "the agent's button is up")
+    s.human.move(*at(human, 0.5))
+    a.do("click", **p)
+    until(lambda: len(app.log("up", 2)) == 3, "the agent goes on")
+
+
+@test
+def human_takes_window(s):
+    """The human moves a window away while the agent drags in it: it is the human's from then on."""
+    a = s.agent("one", 2)
+    a.do("spawn", cmd="foot -a robot sh")
+    w = window(a, "robot")
+    s.human_window("foot", "-a", "human", "cat", cls="human")
+    a.do("click", x=300, y=300)
+    drag = a.send("drag", path="300,300:500,500", ms=9000)
+    time.sleep(SLOW / 2)
+    move = 'hl.dispatch(hl.dsp.window.move({{ workspace = "{}", follow = false, window = "address:{}" }}))'
+    ctl("eval", move.format(1, w["addr"]))
+    ok, reply, _ = a.wait(drag)
+    assert not ok and reply["code"] == "busy", reply
+    refused(a, "nowindow", "type", text="not here\n")
+
+    ctl("eval", f'hl.dispatch(hl.dsp.focus({{ window = "address:{w["addr"]}" }}))')
+    until(lambda: query("activewindow").get("class") == "robot", "the human uses the window")
+    s.human.type("foot -a child cat\n")
+    child = until(lambda: next((c for c in query("clients") if c["class"] == "child"), None), "a program started in it")
+    equal(child["workspace"]["id"], 1, "workspace of the human's program")
+
+
+@test
+def clipboard(s):
+    """What an agent copies does not replace what the human copied, not even in the same program."""
+    need("wl-copy")
+    app = GtkApp(s)
+    s.run("wl-copy", "human")
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=app.command("test.copy"))
+    w = window(a, "test.copy")
+    a.do("click", **app.point(a, w, "entry"))
+    a.do("type", text="robot äöü")
+    a.do("key", keys="ctrl+a ctrl+c End")
+    a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
+    r = window(a, "robot")
+    a.do("focus", win=r["addr"])
+    a.do("key", keys="ctrl+shift+v Return")
+    s.expect("agent", "robot äöü\n")
+
+    # the human copies something else and changes the focus, the agent still has its own
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    s.run("wl-copy", "newer")
+    until(lambda: subprocess.run(["wl-paste", "-n"], check=False, capture_output=True, text=True).stdout == "newer", "the human copies")
+    a.do("key", keys="ctrl+shift+v Return")
+    s.expect("agent", "robot äöü\nrobot äöü\n")
+    s.human.key("ctrl+shift+v")
+    s.human.type("\n")
+    s.expect("human", "newer\n")
+    equal(subprocess.run(["wl-paste", "-n"], check=False, capture_output=True, text=True).stdout, "newer", "the human's clipboard")
+
+
+@test
+def drag_and_drop(s):
+    """Hyprland knows one drag and drop at a time, so it belongs to the human."""
+    app = GtkApp(s)
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=app.command("test.dnd"))
+    p = app.point(a, window(a, "test.dnd"), "handle")
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    s.human.move(0.5, 0.5)
+    a.do("drag", path=f"{p['x']},{p['y']}:{p['x'] + 80},{p['y'] + 5}:{p['x'] + 160},{p['y'] + 90}", ms=1500)
+    until(lambda: app.log("drag end"), "GTK gives up the drag")
+    s.human.click(0.4, 0.4)
+    s.human.type("still mine\n")
+    s.expect("human", "still mine\n")
+    a.do("click", **app.point(a, window(a, "test.dnd"), "button"))
+    until(lambda: app.log("clicked"), "the agent goes on")
+
+
 def browser(s, command):
     """A browser on an invisible workspace: text, a native drop-down, buttons, scrolling."""
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
@@ -399,7 +502,7 @@ def locked(s):
     a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
     w = window(a, "robot")
     a.do("subscribe", events="window")
-    a.do("spawn", cmd=f"sh -c 'while ! pidof hyprlock; do sleep 0.1; done; sleep {3 * SLOW}; exec foot -a late -T secret sleep 1000'")
+    a.do("spawn", cmd=f"sh -c 'while ! pidof hyprlock; do sleep 0.1; done; sleep {3 * SLOW}; exec foot -a late -T secret sleep {SLOW}'")
     s.run("hyprlock", "--no-fade-in", "--immediate-render", "-c", f"{HERE}/hyprlock.conf")
     lock = s.procs[-1]
     try:
@@ -410,7 +513,7 @@ def locked(s):
         refused(a, "locked", "focus", win=w["addr"])
         refused(a, "locked", "spawn", cmd="foot")
         until(lambda: any(c["class"] == "late" for c in query("clients")), "window behind the lock")
-        a.do("info")
+        until(lambda: a.do("info") and any(e.get("what") == "close" for _, e in a.events), "it closes behind the lock")
         assert "secret" not in str(a.events), a.events
     finally:
         # unlocks, but not before it has drawn the lock screen
@@ -599,6 +702,11 @@ def stop_and_resume(s):
     assert not ok and reply["code"] == "stopped", reply
     refused(a, "stopped", "type", text="no")
     ctl("offhand", "resume")
+    a.do("key", keys="Return")
+    ctl("eval", 'hl.bind("SUPER + F12", function() hl.plugin.offhand.toggle() end)')
+    for state in ("stopped", "running"):
+        s.human.key("super+f12")
+        until(lambda want=state: want in ctl("offhand", "status"), f"{state} after the key")
     a.do("key", keys="Return")
 
 
@@ -913,7 +1021,8 @@ def reload_plugin(s):
         a = s.agent("one", 2)
         a.do("spawn", cmd=f"foot -a robot{i} {s.cat(f'agent{i}')}")
         window(a, f"robot{i}")
-        a.do("mark", x=100, y=100, text="note")
+        for shape in ("box", "circle", "arrow"):
+            a.do("mark", x=100, y=100, text="note", shape=shape)
         a.send("type", text="x" * 5000)
         a.send("drag", path="100,100:300,300", ms=3000)
         plugin("unload", path)
@@ -923,6 +1032,13 @@ def reload_plugin(s):
         a.close()
         s.agents.clear()
     s.expect("human", typed)
+
+    ctl("offhand", "stop")
+    plugin("unload", path)
+    plugin("load", path)
+    a = s.agent("one", 2)
+    refused(a, "stopped", "click", x=100, y=100)
+    ctl("offhand", "resume")
 
 
 @test

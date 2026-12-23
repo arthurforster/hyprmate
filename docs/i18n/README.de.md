@@ -203,13 +203,15 @@ auch nichts aufgenommen. Das [Protokoll](../protocol.md) zwischen beiden Teilen 
 
 ## Grenzen
 
-- **Zwischenablage:** Es gibt nur eine. Kopiert ein Agent etwas, ändert sich auch deine.
+- **Zwischenablage:** Ein Agent hat seine eigene, außer in X11-Programmen: Was er dort kopiert, ersetzt
+  deine.
 - **Ziehen und Ablegen** von einem Programm in ein anderes können Agenten nicht. Ziehen innerhalb eines
   Fensters geht.
 - **X11-Programme** teilen sich einen einzigen Tastaturfokus. Bist du in einem anderen X11-Fenster, kann
   ein Agent nicht in seines tippen und muss warten.
 - **Dasselbe Programm für dich und einen Agenten:** Gehören beide Fenster zu einem Prozess, verliert der
-  Agent Hover-Effekte, sobald du die Maus bewegst. Getrennte Browserprofile vermeiden das.
+  Agent Hover-Effekte, sobald du die Maus bewegst, und ihr teilt euch eventuell eine Zwischenablage.
+  Getrennte Browserprofile vermeiden das.
 - **Der Bildschirm muss an sein.** Ist er abgeschaltet (DPMS), gibt es keine Bilder.
 - **Eine gesperrte Sitzung** können Agenten nicht benutzen.
 - **Tempo:** Die meiste Zeit braucht das KI-Modell zum Nachdenken, nicht Offhand. Das Modell bekommt

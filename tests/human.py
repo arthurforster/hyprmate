@@ -8,11 +8,12 @@ import time
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045566, 0x40045567
 UI_DEV_SETUP, UI_ABS_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY = 0x405C5503, 0x401C5504, 0x5501, 0x5502
+PAUSE = 0.02 * float(os.environ.get("SLOW", "1"))  # between two keys
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 KEYS = {
     c: k for row, start in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44), ("1234567890", 2)) for k, c in enumerate(row, start)
 }
-KEYS |= {" ": 57, "\n": 28, "-": 12, ".": 52, ",": 51, "ctrl": 29, "shift": 42, "alt": 56, "super": 125, "esc": 1, "tab": 15}
+KEYS |= {" ": 57, "\n": 28, "-": 12, ".": 52, ",": 51, "ctrl": 29, "shift": 42, "alt": 56, "super": 125, "esc": 1, "tab": 15, "f12": 88}
 
 
 class Device:
@@ -72,10 +73,11 @@ class Human:
         for c in reversed(codes):
             self.kb.emit((EV_KEY, c, 0))
 
-    def type(self, text, delay=0.02):
+    def type(self, text):
+        # The kernel keeps 64 events, about 16 keys, for a Hyprland that is busy drawing.
         for c in text:
             self.key(c)
-            time.sleep(delay)
+            time.sleep(PAUSE)
 
     def close(self):
         self.kb.close()

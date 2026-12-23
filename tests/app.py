@@ -55,6 +55,14 @@ def window(app, n):
     scale.connect("value-changed", lambda s: log("scale", value=s.get_value()))
     box.append(scale)
 
+    handle = Gtk.Label(label="drag me", height_request=60)
+    drag = Gtk.DragSource(content=Gdk.ContentProvider.new_for_value("dragged"))
+    drag.connect("drag-begin", lambda *_: log("drag begin"))
+    drag.connect("drag-cancel", lambda *_: log("drag cancelled") or False)
+    drag.connect("drag-end", lambda *_: log("drag end"))
+    handle.add_controller(drag)
+    box.append(handle)
+
     area = Gtk.DrawingArea(vexpand=True, hexpand=True)
     box.append(area)
     click = Gtk.GestureClick(button=0)
@@ -66,6 +74,16 @@ def window(app, n):
     click.connect("pressed", pressed)
     click.connect("released", lambda g, count, x, y: log("release", button=g.get_current_button()))
     area.add_controller(click)
+    raw = Gtk.EventControllerLegacy()  # GestureClick says nothing about the end of a long press
+
+    def event(controller, _event):  # PyGObject passes None as the event
+        e = controller.get_current_event()
+        if e.get_event_type() in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE):
+            log("down" if e.get_event_type() == Gdk.EventType.BUTTON_PRESS else "up", button=e.get_button())
+        return False
+
+    raw.connect("event", event)
+    area.add_controller(raw)
     motion = Gtk.EventControllerMotion()
     motion.connect("enter", lambda *_: log("enter"))
     motion.connect("leave", lambda *_: log("leave"))
@@ -84,7 +102,7 @@ def window(app, n):
             return True
         ox, oy = win.get_surface_transform()
         centres = {}
-        for name, w in (("button", button), ("menu", menu_button), ("entry", entry), ("scale", scale), ("area", area)):
+        for name, w in (("button", button), ("menu", menu_button), ("entry", entry), ("scale", scale), ("handle", handle), ("area", area)):
             _, b = w.compute_bounds(win)
             centres[name] = [ox + b.get_x() + b.get_width() / 2, oy + b.get_y() + b.get_height() / 2, b.get_width()]
         if centres != last:

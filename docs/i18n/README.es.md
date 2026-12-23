@@ -203,13 +203,15 @@ inglés).
 
 ## Limitaciones
 
-- **Portapapeles:** solo hay uno. Si un agente copia algo, también cambia tu portapapeles.
+- **Portapapeles:** cada agente tiene el suyo, salvo en los programas X11: lo que copia ahí sustituye al
+  tuyo.
 - **Arrastrar y soltar** de una aplicación a otra no es posible para los agentes. Arrastrar dentro de una
   ventana sí funciona.
 - **Los programas X11** comparten un único foco de teclado. Un agente no puede escribir en uno mientras tú
   estás en otra ventana X11; tiene que esperar.
 - **El mismo programa para ti y para un agente:** si las dos ventanas pertenecen al mismo proceso, el agente
-  pierde los efectos hover cuando mueves el ratón. Con perfiles de navegador separados se evita.
+  pierde los efectos hover cuando mueves el ratón, y puede que compartáis un solo portapapeles. Con perfiles
+  de navegador separados se evita.
 - **El monitor tiene que estar encendido.** Si está apagado (DPMS), no hay capturas.
 - **Una sesión bloqueada** no la pueden usar los agentes.
 - **Velocidad:** la mayor parte del tiempo se va en lo que piensa el modelo de IA, no en Offhand. El modelo

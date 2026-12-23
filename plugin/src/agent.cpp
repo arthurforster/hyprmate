@@ -48,6 +48,7 @@ CAgent::~CAgent() {
     m_waiting = {};
     m_task.reset();
     release();
+    setSelection(nullptr);
     m_timer->cancel();
     g_pEventLoopManager->removeTimer(m_timer);
 }

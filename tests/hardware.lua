@@ -6,4 +6,4 @@ hl.config({
 })
 hl.on("hyprland.start", function() hl.exec_cmd("/var/tmp/offhand-test/hardware.sh inside") end)
 -- A way out if something hangs.
-hl.bind("CTRL + ALT + Q", hl.dsp.exit())
+hl.bind("CTRL + ALT + Q", hl.dsp.exit(), { locked = true })

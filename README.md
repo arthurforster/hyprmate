@@ -198,13 +198,13 @@ happens, nothing is captured. The [protocol](docs/protocol.md) between the two p
 
 ## Limitations
 
-- **Clipboard:** there is only one. If an agent copies something, your clipboard changes too.
+- **Clipboard:** an agent has its own, except in X11 programs: what it copies there replaces yours.
 - **Drag and drop** from one application to another is not possible for agents. Dragging inside a window
   works.
 - **X11 programs** share a single keyboard focus. An agent cannot type into one while you are in another
   X11 window; it has to wait.
 - **The same program for you and an agent:** if both windows belong to one process, the agent loses hover
-  effects when you move your mouse. Separate browser profiles avoid that.
+  effects when you move your mouse, and you may share one clipboard. Separate browser profiles avoid that.
 - **The monitor must be on.** If it is switched off (DPMS), there are no pictures.
 - **A locked session** cannot be used by agents.
 - **Speed:** most of the time goes into the thinking of the AI model, not into Offhand. The model gets

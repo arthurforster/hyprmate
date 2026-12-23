@@ -11,10 +11,10 @@ You need the same Hyprland version as in the [README](../README.md#requirements)
 
 ```sh
 sudo pacman -S --needed base-devel git rust python python-gobject gdk-pixbuf2 gtk4 foot xterm xorg-xwayland \
-  ffmpeg pciutils acl chromium firefox featherpad qt6-wayland hyprlock
+  ffmpeg pciutils acl wl-clipboard chromium firefox featherpad qt6-wayland hyprlock
 ```
 
-Tests whose program is missing are skipped, so the last five are optional.
+Tests whose program is missing are skipped, so the last six are optional.
 
 ## Steps
 
@@ -38,8 +38,9 @@ Tests whose program is missing are skipped, so the last five are optional.
    /var/tmp/offhand-test/hardware.sh start
    ```
 
-   Hands off mouse and keyboard until the text console is back. If something hangs: **Ctrl+Alt+Q** ends the
-   session.
+   Hands off mouse and keyboard until the text console is back. If something hangs, **Ctrl+Alt+Q** ends the
+   session. If that does not help either, Hyprland itself hangs and no key reaches it: run
+   `sudo pkill -KILL -u offhand-test` over ssh, or restart the computer.
 
 4. Enter `exit` and go back to your desktop with **Ctrl+Alt+F1** or **F2**. The report is in
    `/var/tmp/offhand-test/report`:

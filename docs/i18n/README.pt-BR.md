@@ -203,13 +203,15 @@ capturado. O [protocolo](../protocol.md) entre as duas partes está documentado 
 
 ## Limitações
 
-- **Área de transferência:** só existe uma. Se um agente copiar algo, a sua também muda.
+- **Área de transferência:** cada agente tem a sua, exceto em programas X11: o que ele copia ali substitui a
+  sua.
 - **Arrastar e soltar** de um aplicativo para outro não é possível para os agentes. Arrastar dentro de uma
   janela funciona.
 - **Programas X11** compartilham um único foco de teclado. Um agente não consegue digitar em um deles
   enquanto você está em outra janela X11; ele tem que esperar.
 - **O mesmo programa para você e um agente:** se as duas janelas pertencem ao mesmo processo, o agente perde
-  os efeitos de hover quando você move o mouse. Perfis de navegador separados evitam isso.
+  os efeitos de hover quando você move o mouse, e vocês podem acabar dividindo uma única área de
+  transferência. Perfis de navegador separados evitam isso.
 - **O monitor precisa estar ligado.** Se estiver desligado (DPMS), não há capturas.
 - **Uma sessão bloqueada** não pode ser usada pelos agentes.
 - **Velocidade:** a maior parte do tempo vai para o raciocínio do modelo de IA, não para o Offhand. O modelo

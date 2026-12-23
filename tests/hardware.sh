@@ -70,17 +70,25 @@ inside() {
     hyprctl plugin load "$OFFHAND_PLUGIN"
     "$OFFHAND" doctor
   } &>"$report/doctor.txt" || true
-  timeout 300 python3 latency.py &>"$report/latency.txt" || echo "exit code $?" >>"$report/latency.txt"
   one_monitor &>/dev/null || true
+  timeout 300 python3 latency.py &>"$report/latency.txt" || echo "exit code $?" >>"$report/latency.txt"
   timeout 1500 python3 run.py &>"$report/tests.txt" || echo "exit code $?" >>"$report/tests.txt"
   hyprctl dispatch 'hl.dsp.exit()'
 }
 
 # As root: removes everything again.
 cleanup() {
-  userdel --remove "$user" || true
-  setfacl -x "u:$user" /dev/uinput || true
+  if id "$user" &>/dev/null; then
+    setfacl -x "u:$user" /dev/uinput # as long as the name exists
+    loginctl terminate-user "$user" 2>/dev/null || true
+    for signal in TERM KILL; do
+      pkill "-$signal" -u "$user" || break
+      sleep 2
+    done
+    userdel --remove "$user"
+  fi
   rm -rf "$dir"
+  echo "Removed: the user $user, its files and $dir"
 }
 
 case ${1-} in

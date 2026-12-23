@@ -209,15 +209,15 @@ entre les deux parties est documenté (en anglais).
 
 ## Limites
 
-- **Presse-papiers :** il n'y en a qu'un. Si un agent copie quelque chose, votre presse-papiers change
-  aussi.
+- **Presse-papiers :** chaque agent a le sien, sauf dans les programmes X11 : ce qu'il y copie remplace le
+  vôtre.
 - **Le glisser-déposer** d'une application à une autre est impossible pour les agents. Faire glisser à
   l'intérieur d'une fenêtre fonctionne.
 - **Les programmes X11** se partagent un seul focus clavier. Un agent ne peut pas écrire dans l'un d'eux
   pendant que vous êtes dans une autre fenêtre X11 ; il doit attendre.
-- **Le même programme pour vous et pour un agent :** si les deux fenêtres appartiennent à un même
-  processus, l'agent perd les effets de survol quand vous bougez votre souris. Des profils de navigateur
-  séparés évitent ce problème.
+- **Le même programme pour vous et pour un agent :** si les deux fenêtres appartiennent à un même
+  processus, l'agent perd les effets de survol quand vous bougez votre souris, et vous partagez peut-être un
+  seul presse-papiers. Des profils de navigateur séparés évitent ce problème.
 - **L'écran doit être allumé.** S'il est éteint (DPMS), il n'y a pas d'images.
 - **Une session verrouillée** ne peut pas être utilisée par les agents.
 - **Vitesse :** l'essentiel du temps est consacré à la réflexion du modèle d'IA, pas à Offhand. Le modèle

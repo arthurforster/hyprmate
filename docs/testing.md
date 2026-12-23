@@ -31,7 +31,7 @@ Suitable are:
 Inside that session, as its user:
 
 ```sh
-sudo pacman -S --needed python python-gobject gdk-pixbuf2 gtk4 foot chromium firefox featherpad qt6-wayland hyprlock xterm xorg-xwayland ffmpeg
+sudo pacman -S --needed python python-gobject gdk-pixbuf2 gtk4 foot wl-clipboard chromium firefox featherpad qt6-wayland hyprlock xterm xorg-xwayland ffmpeg
 sudo modprobe uinput
 sudo setfacl -m "u:$USER:rw" /dev/uinput          # until the next restart
 

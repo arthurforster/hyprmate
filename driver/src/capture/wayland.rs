@@ -203,12 +203,23 @@ impl Arrived {
     }
 }
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
 fn globals(socket: &Path) -> Result<(Connection, GlobalList, EventQueue<Seen>), Error> {
-    let failed = |e: String| Error::Failed(format!("cannot connect to Wayland at {}: {e}", socket.display()));
-    let stream = UnixStream::connect(socket).map_err(|e| failed(e.to_string()))?;
-    let connection = Connection::from_socket(stream).map_err(|e| failed(e.to_string()))?;
-    let (globals, queue) = wayland_client::globals::registry_queue_init(&connection).map_err(|e| failed(e.to_string()))?;
-    Ok((connection, globals, queue))
+    fn connect(socket: &Path) -> Result<(Connection, GlobalList, EventQueue<Seen>), Box<dyn std::error::Error>> {
+        let connection = Connection::from_socket(UnixStream::connect(socket)?)?;
+        let (globals, queue) = wayland_client::globals::registry_queue_init(&connection)?;
+        Ok((connection, globals, queue))
+    }
+    // On a thread, because it waits for the first answer without a time limit.
+    let (done, result) = std::sync::mpsc::channel();
+    let path = socket.to_path_buf();
+    std::thread::spawn(move || done.send(connect(&path).map_err(|e| e.to_string())));
+    match result.recv_timeout(CONNECT_TIMEOUT) {
+        Ok(Err(e)) => Err(Error::Failed(format!("cannot connect to Wayland at {}: {e}", socket.display()))),
+        Ok(Ok(link)) => Ok(link),
+        Err(_) => Err(Error::Timeout),
+    }
 }
 
 pub fn missing_protocols(socket: &Path) -> Result<Vec<&'static str>, Error> {

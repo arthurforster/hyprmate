@@ -2,6 +2,7 @@
 #include "keymap.hpp"
 #include "seat.hpp"
 
+#include <fstream>
 #include <format>
 #include <iterator>
 #include <ranges>
@@ -28,6 +29,8 @@ CManager::CManager() {
     // Can fail. Hyprland unloads a plugin that throws without asking it to clean up, so this
     // comes before everything that would still point to our code then.
     openSocket();
+    m_stopPath = g_pCompositor->m_instancePath + "/.offhand.stopped";
+    m_stopped  = access(m_stopPath.c_str(), F_OK) == 0;
 
     m_tickTimer  = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { guarded([this] { tick(); }); }, nullptr);
     m_frameTimer = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) { guarded([this] { frames(); }); }, nullptr);
@@ -58,8 +61,7 @@ CManager::CManager() {
         m_adopted.erase(w.get());
         m_quiet.erase(w.get());
         if (w->m_workspace) {
-            emit(w->m_workspace, "window",
-                 std::format(" what=close addr=0x{:x} class={} title={}", reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()), encode(w->metadata().title())));
+            emitWindow(w, "close");
             dirty(w->m_workspace);
         }
         for (auto* A : agents())
@@ -68,6 +70,10 @@ CManager::CManager() {
     }));
     m_listeners.push_back(E.window.moveToWorkspace.listen([this](PHLWINDOW w, PHLWORKSPACE ws) {
         keepQuiet(w, agentForWorkspace(ws) != nullptr);
+        for (auto* A : agents()) {
+            if (A->m_ws && A->m_ws != ws)
+                A->onWindowLeft(w);
+        }
         dirty(ws);
         rescan();
     }));
@@ -100,7 +106,11 @@ CManager::~CManager() {
     }
     for (const auto& W : m_wrappedDevices) {
         if (W.device && W.device->m_resource)
-            W.device->m_resource->requests.startDrag = W.original;
+            W.device->m_resource->requests.startDrag = W.drag, W.device->m_resource->requests.setSelection = W.select;
+    }
+    for (const auto& W : m_wrappedPrimary) {
+        if (W.device && W.device->m_resource)
+            W.device->m_resource->requests.setSelection = W.select;
     }
 
     for (const auto& T : {m_tickTimer, m_frameTimer}) {
@@ -143,7 +153,7 @@ void CManager::openSocket() {
 
     m_listenFd      = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     const auto MASK = umask(0177);
-    const bool OK   = m_listenFd >= 0 && bind(m_listenFd, ADDR, sizeof(addr)) == 0 && listen(m_listenFd, 16) == 0;
+    const bool OK   = m_listenFd >= 0 && bind(m_listenFd, ADDR, sizeof(addr)) == 0 && listen(m_listenFd, SOMAXCONN) == 0;
     const int  ERR  = errno;
     umask(MASK);
     if (!OK) {
@@ -201,10 +211,16 @@ CAgent* CManager::agentOnClient(wl_client* client, const CAgent* except, bool ke
     return nullptr;
 }
 
+CAgent* CManager::agentUsing(wl_client* client) const {
+    auto* A = agentOnClient(client, nullptr, true);
+    return A ? A : agentOnClient(client, nullptr, false);
+}
+
 void CManager::stop() {
     if (m_stopped)
         return;
     m_stopped = true;
+    std::ofstream(m_stopPath).flush(); // also for the next time the plugin is loaded in this session
     for (auto* A : agents()) {
         A->cancelAll({"stopped", "the user stopped all agents"});
         A->handBackPointer();
@@ -219,6 +235,7 @@ void CManager::resume() {
     if (!m_stopped)
         return;
     m_stopped = false;
+    unlink(m_stopPath.c_str());
     for (const auto& C : m_connections)
         C->send("* resumed");
     HyprlandAPI::addNotification(handle, "offhand: agents may continue", CHyprColor(0xff43d17c), 3000);
@@ -247,6 +264,12 @@ bool CManager::wants(const CConnection& c, const PHLWORKSPACE& ws, const std::st
     if (MINE && (event == "user" || event == "geometry"))
         return true;
     return c.m_events.contains(event) && (MINE || (!c.m_watchWs.empty() && c.m_watchWs == ws->addressableName()));
+}
+
+void CManager::emitWindow(const PHLWINDOW& w, const char* what) {
+    emit(w->m_workspace, "window",
+         std::format(" what={} addr=0x{:x} class={} title={}", what, reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()),
+                     g_pSessionLockManager->isSessionLocked() ? "" : encode(w->metadata().title())));
 }
 
 void CManager::emit(const PHLWORKSPACE& ws, const std::string& event, const std::string& payload) {
@@ -425,6 +448,7 @@ void CManager::tick() {
                 emit(A->m_ws, "geometry", *GEO);
             }
         }
+        A->repairPointer();
         A->repairKeyboard();
         if (A->m_humanHere) {
             if (const auto LEFT = std::chrono::duration_cast<Ms>(A->m_humanUntil - m_lastTick).count(); LEFT > 0 || A->busy())
@@ -501,7 +525,7 @@ void CManager::onHumanInput(bool keyboard, std::optional<uint32_t> key) {
 bool CManager::causedByAgent(wl_client* client, uint32_t serial) const {
     if (Seat::isAgentSerial(serial))
         return true;
-    return !Seat::humanPointerIn(client) && !Seat::humanKeyboardIn(client) && (agentOnClient(client, nullptr, true) || agentOnClient(client, nullptr, false));
+    return !Seat::humanPointerIn(client) && !Seat::humanKeyboardIn(client) && agentUsing(client);
 }
 
 // xdg_popup.grab normally grabs the one seat of the session: the human's mouse would be locked
@@ -515,10 +539,7 @@ void CManager::wrapPopups() {
         m_wrappedPopups.push_back({P, ORIGINAL});
         P->m_resource->requests.grab = [this, ORIGINAL, popup = WP<CXDGPopupResource>(P)](CXdgPopup* r, wl_resource* seat, uint32_t serial) {
             if (causedByAgent(r->client(), serial)) {
-                auto* A = agentOnClient(r->client(), nullptr, true);
-                if (!A)
-                    A = agentOnClient(r->client(), nullptr, false);
-                if (A && popup)
+                if (auto* A = agentUsing(r->client()); A && popup)
                     A->onPopupGrab(popup.lock());
                 return;
             }
@@ -528,22 +549,45 @@ void CManager::wrapPopups() {
     }
 }
 
-// Same for drag-and-drop: a drag started by an agent would stick to the human's mouse.
+// Same for drag-and-drop: a drag started by an agent would stick to the human's mouse. And what an
+// agent copies must not replace what the human copied.
 void CManager::wrapDataDevices(wl_client* client) {
     std::erase_if(m_wrappedDevices, [](const auto& w) { return !w.device; });
     for (const auto& D : PROTO::data->m_devices) {
         if (!D || !D->m_resource || D->client() != client || std::ranges::any_of(m_wrappedDevices, [&](const auto& w) { return w.device == D; }))
             continue;
-        const DragFn ORIGINAL = D->m_resource->requests.startDrag;
-        m_wrappedDevices.push_back({D, ORIGINAL});
-        D->m_resource->requests.startDrag = [this, ORIGINAL](CWlDataDevice* r, wl_resource* source, wl_resource* origin, wl_resource* icon, uint32_t serial) {
+        auto&      requests = D->m_resource->requests;
+        const auto DRAG     = requests.startDrag;
+        const auto SELECT   = requests.setSelection;
+        m_wrappedDevices.push_back({D, DRAG, SELECT});
+        requests.startDrag = [this, DRAG](CWlDataDevice* r, wl_resource* source, wl_resource* origin, wl_resource* icon, uint32_t serial) {
             if (causedByAgent(r->client(), serial)) {
                 if (const auto S = source ? CWLDataSourceResource::fromResource(source) : nullptr)
                     S->cancelled();
                 return;
             }
-            if (ORIGINAL)
-                ORIGINAL(r, source, origin, icon, serial);
+            if (DRAG)
+                DRAG(r, source, origin, icon, serial);
+        };
+        requests.setSelection = [this, SELECT](CWlDataDevice* r, wl_resource* source, uint32_t serial) {
+            if (causedByAgent(r->client(), serial)) {
+                if (auto* A = agentUsing(r->client()))
+                    A->setSelection(source ? CWLDataSourceResource::fromResource(source) : nullptr);
+            } else if (SELECT)
+                SELECT(r, source, serial);
+        };
+    }
+
+    // What an agent marks must not end up under the human's middle button. Agents have ctrl+c.
+    std::erase_if(m_wrappedPrimary, [](const auto& w) { return !w.device; });
+    for (const auto& D : PROTO::primarySelection->m_devices) {
+        if (!D || !D->m_resource || D->client() != client || std::ranges::any_of(m_wrappedPrimary, [&](const auto& w) { return w.device == D; }))
+            continue;
+        const auto SELECT = D->m_resource->requests.setSelection;
+        m_wrappedPrimary.push_back({D, SELECT});
+        D->m_resource->requests.setSelection = [this, SELECT](CZwpPrimarySelectionDeviceV1* r, wl_resource* source, uint32_t serial) {
+            if (!causedByAgent(r->client(), serial) && SELECT)
+                SELECT(r, source, serial);
         };
     }
 }

@@ -40,7 +40,7 @@ bool CAgent::pointerSurfaceMapped() const {
 
 CAgent::STarget CAgent::hit(const Vector2D& g) const {
     if (!m_ptr.buttons.empty() && pointerSurfaceMapped())
-        return {.win = m_kbWin.lock(), .surf = m_ptr.surf.lock(), .origin = m_ptr.origin, .scale = m_ptr.scale};
+        return {.win = m_ptr.win.lock(), .surf = m_ptr.surf.lock(), .origin = m_ptr.origin, .scale = m_ptr.scale};
 
     const auto& WINDOWS = Desktop::windowState()->windows();
     const auto  USABLE  = [&](const PHLWINDOW& w) { return ownsWindow(w) && w->acceptsInput() && !(w->backend().traits().hasModalChild && !w->backend().isX11()); };
@@ -119,10 +119,12 @@ void CAgent::pointTo(const STarget& t) {
             Seat::ptrLeave(g_pSeatManager->m_state.pointerFocus.lock());
     }
 
-    m_ptr.surf   = t.surf;
-    m_ptr.client = CLIENT;
-    m_ptr.origin = t.origin;
-    m_ptr.scale  = t.scale;
+    m_ptr.win       = t.win;
+    m_ptr.surf      = t.surf;
+    m_ptr.client    = CLIENT;
+    m_ptr.origin    = t.origin;
+    m_ptr.scale     = t.scale;
+    m_ptr.destroyed = t.surf->m_events.destroy.listen([] { manager->rescan(); });
     Seat::ptrEnter(t.surf, (m_pos - m_ptr.origin) * m_ptr.scale);
     sendMotion();
 }
@@ -155,10 +157,19 @@ void CAgent::releasePointer(bool humanEntered) {
     }
     Seat::ptrFrame(CLIENT);
 
+    m_ptr.destroyed.reset();
+    m_ptr.win.reset();
     m_ptr.surf.reset();
     m_ptr.client   = nullptr;
     m_ptr.borrowed = false;
     m_ptr.buttons.clear();
+}
+
+// The window or menu under the pointer is gone, perhaps with its whole client. Another program can
+// get the same address for its client, so do not remember it.
+void CAgent::repairPointer() {
+    if (m_ptr.client && !m_ptr.surf)
+        releasePointer();
 }
 
 void CAgent::handBackPointer() {
@@ -187,6 +198,8 @@ void CAgent::onHumanPointerFocus() {
         m_ptr.borrowed = false;
         m_ptr.lost     = !m_ptr.buttons.empty();
         m_ptr.buttons.clear();
+        m_ptr.destroyed.reset();
+        m_ptr.win.reset();
         m_ptr.surf.reset();
         m_ptr.client = nullptr;
     }
@@ -388,7 +401,7 @@ Task CAgent::doDrag(const Args& a) {
         if (!ATOMIC && AHEAD >= 4) {
             co_await sleep(AHEAD);
             if (m_ptr.lost)
-                throw SError{"busy", "the drag was interrupted because the user took over this application"};
+                throw SError{"busy", "the drag was interrupted because the user took over this application or window"};
             if (!pointerSurfaceMapped())
                 throw SError{"nowindow", "the window closed during the drag"};
         }

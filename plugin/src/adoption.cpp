@@ -47,6 +47,10 @@ static bool descendsFrom(pid_t pid, const std::set<pid_t>& roots) {
     return false;
 }
 
+void CAgent::forgetProgram(pid_t pid) {
+    std::erase_if(m_pids, [pid](pid_t root) { return descendsFrom(pid, {root}); });
+}
+
 static int64_t processAgeMs(pid_t pid) {
     const auto P = readProcess(pid);
     timespec   ts{};
@@ -155,9 +159,7 @@ void CManager::onWindowOpenLate(PHLWINDOW w) {
             A->setKbWindow(w);
     }
     if (w->m_workspace) {
-        emit(w->m_workspace, "window",
-             std::format(" what=open addr=0x{:x} class={} title={}", reinterpret_cast<uintptr_t>(w.get()), encode(w->metadata().appID()),
-                         g_pSessionLockManager->isSessionLocked() ? "" : encode(w->metadata().title())));
+        emitWindow(w, "open");
         dirty(w->m_workspace);
     }
     rescan();

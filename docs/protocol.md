@@ -68,8 +68,8 @@ human was using this workspace; after 20 s they fail with `busy`. They are sent 
 another agent · `nowindow` nothing at that position / unknown window · `outside` coordinates
 outside the monitor · `busy` somebody else needs the same thing right now, `msg` says
 who: the human uses this workspace, holds a button, a locked pointer (games) or the X11 focus, or types
-in the same application; another agent does; the X server does not answer; a drag was interrupted ·
-`locked` the session is locked (also for `windows`, as titles can be private) · `stopped` the human pressed stop · `cancelled` · `nokey`
+in the same application; another agent does; the X server does not answer; the human took the application or window during a drag ·
+`locked` the session is locked (also for `windows`, as titles can be private) · `stopped` the human pressed stop, also before the plugin was last loaded in this session · `cancelled` · `nokey`
 unknown key name · `noworkspace` bad workspace selector · `failed` other.
 
 ## Events

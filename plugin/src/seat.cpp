@@ -164,6 +164,15 @@ bool Seat::kbHasAgentKeymap(wl_client* client) {
     return all;
 }
 
+WP<CWLDataOfferResource> Seat::offerSelection(wl_client* client, SP<IDataSource> source) {
+    const auto DEVICE = PROTO::data->dataDeviceForClient(client);
+    if (!DEVICE || DEVICE->type() != DATA_SOURCE_TYPE_WAYLAND)
+        return {};
+    const auto BEFORE = PROTO::data->m_offers.size();
+    PROTO::data->sendSelectionToDevice(DEVICE, source);
+    return PROTO::data->m_offers.size() > BEFORE ? PROTO::data->m_offers.back() : WP<CWLDataOfferResource>{};
+}
+
 bool Seat::humanPointerIn(wl_client* client) {
     const auto& FOCUS = g_pSeatManager->m_state.pointerFocus;
     return client && FOCUS && FOCUS->client() == client;

@@ -46,16 +46,23 @@ namespace Offhand {
         // newKey: the key that brought us here, Hyprland delivers it right after this
         void handBackKeyboard(std::optional<uint32_t> newKey = std::nullopt);
         // Hyprland already moved the human's focus.
-        void              onHumanPointerFocus();
-        void              onHumanKeyboardFocus();
+        void onHumanPointerFocus();
+        void onHumanKeyboardFocus();
 
-        void              onHumanActivity();
-        void              onCommit();
-        void              repairKeyboard();
-        void              onPopupGrab(SP<CXDGPopupResource> popup);
-        void              onWindowClosed(PHLWINDOW w);
-        void              animateFrame();
-        CBox              cursorDamageBox() const;
+        void onHumanActivity();
+        void onCommit();
+        void repairKeyboard();
+        void repairPointer();
+        void onPopupGrab(SP<CXDGPopupResource> popup);
+        void onWindowClosed(PHLWINDOW w);
+        void onWindowLeft(PHLWINDOW w); // to a workspace that is not ours
+        // The agent copied something: its own clipboard, the human's stays as it is.
+        void setSelection(SP<CWLDataSourceResource> source);
+        void animateFrame();
+        CBox cursorDamageBox() const;
+
+        // What this program starts from now on is not started by the agent.
+        void              forgetProgram(pid_t pid);
 
         IPeer*            m_peer = nullptr;
         std::string       m_name;
@@ -79,6 +86,7 @@ namespace Offhand {
         int                  m_cursorTexKey = 0;
 
         struct SPointer {
+            PHLWINDOWREF           win;
             WP<CWLSurfaceResource> surf;
             wl_client*             client   = nullptr;
             bool                   borrowed = false; // the human's pointer is inside the same client
@@ -86,6 +94,7 @@ namespace Offhand {
             Vector2D               origin;    // global position of the surface
             double                 scale = 1; // X11 windows count in physical pixels
             bool                   lost  = false;
+            CHyprSignalListener    destroyed;
         } m_ptr;
 
         struct SKeyboard {
@@ -99,7 +108,9 @@ namespace Offhand {
 
         PHLWINDOWREF                       m_kbWin, m_activeWin;
         std::vector<WP<CXDGPopupResource>> m_popups;
-        std::set<pid_t>                    m_pids; // programs this agent started
+        WP<CWLDataSourceResource>          m_selection;
+        WP<CWLDataOfferResource>           m_offer; // what m_kb.client got of it
+        std::set<pid_t>                    m_pids;  // programs this agent started
         std::string                        m_spawnStem;
         Clock::time_point                  m_spawnAt;
 
@@ -167,6 +178,7 @@ namespace Offhand {
         void                    press(uint32_t button);
         void                    unpress(uint32_t button);
 
+        void                    offerSelection();
         void                    setKbWindow(PHLWINDOW w);
         SP<CWLSurfaceResource>  kbSurface();
         Task                    ensureKeyboard();

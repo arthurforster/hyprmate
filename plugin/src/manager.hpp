@@ -14,6 +14,7 @@ namespace Offhand {
         }
         CAgent*             agentForWorkspace(const PHLWORKSPACE& ws) const;
         CAgent*             agentOnClient(wl_client* client, const CAgent* except, bool keyboard) const;
+        CAgent*             agentUsing(wl_client* client) const; // keyboard or pointer
 
         static PHLWORKSPACE findWorkspace(const std::string& selector);
 
@@ -29,6 +30,7 @@ namespace Offhand {
 
         // event for everybody interested in this workspace
         void              emit(const PHLWORKSPACE& ws, const std::string& event, const std::string& payload);
+        void              emitWindow(const PHLWINDOW& w, const char* what);
         void              dirty(const PHLWORKSPACE& ws);
         void              wakeTick(int ms = 0);
         void              startFrames();
@@ -61,7 +63,7 @@ namespace Offhand {
         wl_event_source*                          m_listenSource = nullptr;
         bool                                      m_acceptPaused = false;
         bool                                      m_rescan       = false; // surfaces came or went; look at the next tick
-        std::string                               m_socketPath;
+        std::string                               m_socketPath, m_stopPath;
         SP<CEventLoopTimer>                       m_tickTimer, m_frameTimer;
         Clock::time_point                         m_lastTick;
 
@@ -76,17 +78,22 @@ namespace Offhand {
 
         // request handlers we replaced; must be restored before the plugin's code goes away
         using GrabFn = std::function<void(CXdgPopup*, wl_resource*, uint32_t)>;
-        using DragFn = std::function<void(CWlDataDevice*, wl_resource*, wl_resource*, wl_resource*, uint32_t)>;
         struct SWrappedPopup {
             WP<CXDGPopupResource> popup;
             GrabFn                original;
         };
         struct SWrappedDevice {
-            WP<CWLDataDeviceResource> device;
-            DragFn                    original;
+            WP<CWLDataDeviceResource>                                                               device;
+            std::function<void(CWlDataDevice*, wl_resource*, wl_resource*, wl_resource*, uint32_t)> drag;
+            std::function<void(CWlDataDevice*, wl_resource*, uint32_t)>                             select;
+        };
+        struct SWrappedPrimary {
+            WP<CPrimarySelectionDevice>                                                device;
+            std::function<void(CZwpPrimarySelectionDeviceV1*, wl_resource*, uint32_t)> select;
         };
         std::vector<SWrappedPopup>        m_wrappedPopups;
         std::vector<SWrappedDevice>       m_wrappedDevices;
+        std::vector<SWrappedPrimary>      m_wrappedPrimary;
         std::set<Desktop::View::CWindow*> m_adopted, m_quiet;
 
         std::vector<CHyprSignalListener>  m_listeners;

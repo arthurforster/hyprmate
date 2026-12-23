@@ -9,7 +9,7 @@ Will become 0.1.0, the first version, for Hyprland 0.57.2.
 
 ### Added
 
-- Hyprland plugin: a pointer and keyboard of its own for every agent, bound to one workspace, visible or
+- Hyprland plugin: a pointer, keyboard and clipboard of its own for every agent, bound to one workspace, visible or
   not, with priority for the user and a stop key
 - `offhand mcp`: MCP server with the tools `attach`, `look`, `act`, `launch`, `windows`, `annotate`,
   `detach` and `status`

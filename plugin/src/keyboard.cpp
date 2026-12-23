@@ -211,6 +211,8 @@ Task CAgent::ensureKeyboard() {
             }
             m_kb.client = CLIENT;
             holdKeyboard(SURF);
+            manager->wrapDataDevices(CLIENT);
+            m_offer = Seat::offerSelection(CLIENT, m_selection.lock());
             if (!Seat::kbHasAgentKeymap(CLIENT))
                 Seat::kbAgentKeymap(CLIENT);
             Seat::kbEnter(SURF);
@@ -230,6 +232,7 @@ Task CAgent::ensureKeyboard() {
             co_await answered(WIN);
             continue; // things may have changed meanwhile
         }
+        offerSelection();
         co_return;
     }
 }
@@ -272,6 +275,7 @@ void CAgent::releaseKeyboard(std::optional<uint32_t> newKey) {
         auto keys = g_pInputManager->getKeysFromAllKBs();
         if (newKey)
             std::erase(keys, *newKey);
+        Seat::offerSelection(CLIENT, g_pSeatManager->m_selection.currentSelection.lock());
         Seat::kbEnter(g_pSeatManager->m_state.keyboardFocus.lock(), keys, true);
         Seat::kbHumanMods(CLIENT);
     }
@@ -386,6 +390,25 @@ Task CAgent::doKey(const Args& a) {
     }
 }
 
+void CAgent::setSelection(SP<CWLDataSourceResource> source) {
+    if (source == m_selection)
+        return;
+    if (source)
+        source->markUsed();
+    if (const auto OLD = m_selection.lock())
+        OLD->cancelled();
+    m_selection = source;
+    if (m_kb.client)
+        m_offer = Seat::offerSelection(m_kb.client, source);
+}
+
+// Hyprland revokes all offers when the human copies something or changes the focus.
+void CAgent::offerSelection() {
+    const auto SOURCE = m_selection.lock();
+    if (SOURCE && (!m_offer || m_offer->m_dead))
+        m_offer = Seat::offerSelection(m_kb.client, SOURCE);
+}
+
 Task CAgent::doFocus(const Args& a) {
     co_await humanClear();
     setKbWindow(argWindow(a));
@@ -401,4 +424,17 @@ void CAgent::onWindowClosed(PHLWINDOW w) {
         m_kbWin.reset();
     if (m_activeWin == w)
         m_activeWin.reset();
+}
+
+// The human took a window of ours to another workspace: it is theirs now.
+void CAgent::onWindowLeft(PHLWINDOW w) {
+    if (m_ptr.win == w)
+        releasePointer();
+    if (m_kbWin == w || m_activeWin == w) {
+        m_popups.clear();
+        releaseKeyboard();
+        setActiveWindow(nullptr);
+        onWindowClosed(w);
+    }
+    forgetProgram(w->backend().pid());
 }

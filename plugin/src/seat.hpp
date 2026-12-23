@@ -29,6 +29,9 @@ namespace Offhand::Seat {
     // Works because kbAgentKeymap leaves a tag where Hyprland remembers the client's keymap.
     bool kbHasAgentKeymap(wl_client* client);
 
+    // Tells the client what is in the clipboard. Hyprland does this only for the human's focus.
+    WP<CWLDataOfferResource> offerSelection(wl_client* client, SP<IDataSource> source);
+
     // Is the human's pointer / keyboard focus inside this client?
     bool humanPointerIn(wl_client* client);
     bool humanKeyboardIn(wl_client* client);
