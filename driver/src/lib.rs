@@ -14,6 +14,7 @@ pub mod instance;
 mod jpeg;
 pub mod mcp;
 pub mod picture;
+mod planar;
 pub mod plugin;
 pub mod proto;
 pub mod pump;

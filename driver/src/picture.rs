@@ -4,6 +4,7 @@
 //! all stages while it is still in the CPU cache.
 
 use crate::jpeg::Jpeg;
+use crate::planar::Planar;
 use crate::scale::{self, Axis};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
@@ -115,6 +116,18 @@ impl Scaler {
         let (cut, workers, _) = self.prepare(frame, crop, w, h);
         let bands = out.chunks_mut(BAND * w as usize * 4).enumerate();
         share(workers, bands, |(i, px), worker| _ = cut.band(i * BAND, &mut worker.row, px, None));
+    }
+
+    /// The whole frame as a picture for a video. On one thread: that costs the least, and there is time.
+    pub fn planar(&mut self, frame: &FrameRef, w: u32, h: u32, out: &mut Planar) {
+        out.resize(w as usize, h as usize);
+        let (cut, workers, _) = self.prepare(frame, Crop::full(frame), w, h);
+        let Worker { row, band } = &mut workers[0];
+        for top in (0..h as usize).step_by(BAND) {
+            band.resize(BAND.min(h as usize - top) * w as usize * 4, 0);
+            cut.band(top, row, band, None);
+            out.put(top, band);
+        }
     }
 
     /// JPEG, or PNG when the picture is so flat that PNG is smaller.
@@ -244,14 +257,19 @@ fn flatten(px: &mut [u8], opaque: bool) {
         px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
         return;
     }
-    if px.as_chunks::<4>().0.iter().fold(255, |a, p| a & p[3]) == 255 {
-        return;
-    }
-    let bg = [BACKGROUND[0] as u32, BACKGROUND[1] as u32, BACKGROUND[2] as u32, 255];
-    for p in px.as_chunks_mut::<4>().0 {
-        let rest = 255 - p[3] as u32;
-        for c in 0..4 {
-            p[c] = (p[c] as u32 + (bg[c] * rest * 257 + 32768) / 65536).min(255) as u8;
+    // In small steps: most rows have gaps between windows somewhere, few pixels are in them.
+    for px in px.chunks_mut(64) {
+        let px = px.as_chunks_mut::<4>().0;
+        if px.iter().fold(255, |a, p| a & p[3]) == 255 {
+            continue;
+        }
+        for p in px {
+            let rest = 255 - p[3] as u16;
+            for (c, bg) in p.iter_mut().zip([BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 255]) {
+                // the rounded quotient by 255
+                let part = bg as u16 * rest + 128;
+                *c = c.saturating_add(((part + (part >> 8)) >> 8) as u8);
+            }
         }
     }
 }

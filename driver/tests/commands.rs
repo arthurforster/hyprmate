@@ -57,10 +57,16 @@ fn recorder(s: &Setup, args: &[&str]) -> Command {
     c
 }
 
+/// Whether a video frame has pure red in it, the colour of the pointer.
+fn red(frame: &[u8]) -> bool {
+    let (u, v) = frame[frame.len() / 3 * 2..].split_at(frame.len() / 6);
+    u.iter().zip(v).any(|(u, v)| *u < 106 && *v > 230)
+}
+
 #[test]
 fn record() {
     let s = Setup::new("record", Options { width: 321.0, height: 201.0, ..Options::default() }).with_hyprland();
-    const FRAME: usize = 320 * 200 * 4;
+    const FRAME: usize = 320 * 200 * 3 / 2; // Y, U, V
     // An unchanged workspace is captured once, the video still has all its frames.
     let o = recorder(&s, &["record", "2", "--fps", "20", "--seconds", "0.5"]).output().unwrap();
     let text = String::from_utf8_lossy(&o.stderr);
@@ -83,7 +89,7 @@ fn record() {
     assert!(o.status.success() && text.contains(", 4 of them new"), "{text}");
     let video = std::fs::read(s.runtime.join("v.raw")).unwrap();
     let (first, last) = (&video[..FRAME], &video[video.len() - FRAME..]);
-    assert!(video.len().is_multiple_of(FRAME) && first[..FRAME / 4] != last[..FRAME / 4] && last.as_chunks::<4>().0.contains(&[0, 0, 255, 255]), "{text}");
+    assert!(video.len().is_multiple_of(FRAME) && first[..320] != last[..320] && red(last), "{text}");
 
     // Without the plugin it looks by itself.
     std::fs::remove_file(&s.socket).unwrap();
@@ -108,8 +114,10 @@ fn record() {
     let text = String::from_utf8_lossy(&o.stderr);
     assert!(!o.status.success() && text.matches("no luck").count() == 1 && text.contains("2 of them new") && text.contains("ended early: gone"), "{text}");
     let video = std::fs::read(s.runtime.join("v.raw")).unwrap();
-    let red: Vec<usize> = video[video.len() - FRAME..].as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| **p == [0, 0, 255, 255]).map(|(i, _)| i).collect();
-    assert!(!red.is_empty() && red.iter().all(|i| i % 320 >= 98 && i / 320 >= 98), "{red:?}");
+    // Blocks of 2x2 pixels with the colour of the pointer, whose tip is at 100,100.
+    let v = &video[video.len() - FRAME / 6..];
+    let red: Vec<usize> = (0..v.len()).filter(|i| v[*i] > 230).collect();
+    assert!(!red.is_empty() && red.iter().all(|i| i % 160 >= 49 && i / 160 >= 49), "{red:?}");
 
     let o = recorder(&s, &["record", "9"]).output().unwrap();
     assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("no workspace '9'"), "{o:?}");

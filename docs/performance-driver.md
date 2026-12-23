@@ -7,8 +7,9 @@ What `hyprmate` (the Rust part) costs, how that was measured, and what was chang
 Linux, Rust 1.100. Other jobs ran at the same time (load 5 to 10), so times are medians and vary by about
 10 %. Instruction and allocation counts do not depend on the load.
 
-**Not measured:** a real graphics card, a real desktop, a real Raspberry Pi. Except where it says "VM",
-the plugin is a stand-in and the pictures are synthetic: the time Hyprland needs is not in these numbers.
+**Not measured here:** a real graphics card (see the [report](reports/hardware-radeon-780m-rx7600m.md) of
+one), a real Raspberry Pi. Except where it says "VM", the plugin is a stand-in and the pictures are synthetic:
+the time Hyprland needs is not in these numbers.
 
 ## Making a picture
 
@@ -62,6 +63,27 @@ What the profilers showed, and what was done:
 | PNG was tried for pictures where it cannot win | estimated while encoding |
 | Empty workspaces were encoded, then thrown away | checked first |
 | The number of cores was read from files for every picture | read once |
+
+## Recording a video
+
+`hyprmate record`, 2560x1600 at 60 pictures per second, every picture new, with gaps between the windows.
+CPU time in the same virtual machine, one run each, over 7.5 s for `hyprmate` and the whole 8 s video for both:
+
+| | Before | Now |
+|---|---|---|
+| `hyprmate` alone | 4.3 s | 2.3 s |
+| `hyprmate` and `ffmpeg` together | 19.6 s | 12.2 s |
+
+The first run on a real computer showed that recording was the only thing that cost much: 7.4 s of CPU time in
+9 s ([report](reports/hardware-radeon-780m-rx7600m.md), before this change). Three things made the difference:
+
+- `hyprmate` hands `ffmpeg` pictures in the form video uses (4:2:0, `planar.rs`). That is one pass instead of
+  three copies, 6 instead of 16 MB per picture through the pipe, and `ffmpeg` has nothing to convert.
+- Transparent pixels, the gaps between windows, were mixed with the background for whole rows. Now only the few
+  pixels around them are.
+- If only the pointer moved, only the pixels under it change.
+
+The colours are now marked as BT.709, as players expect for HD. Before, the file did not say.
 
 ## Idle
 
