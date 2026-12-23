@@ -60,6 +60,17 @@ static const std::set<std::string> LAUNCHERS = {
     "systemd-run", "uwsm",     "uwsm-app", "xdg-open", "alacritty",  "emacsclient", "footclient", "ghostty",  "kitty", "wezterm",
 };
 
+// Also inside "cd project && kitty" or "env A=B xdg-open file".
+bool CManager::usesLauncher(const std::string& command) {
+    for (size_t at = 0; at < command.size();) {
+        const size_t END = std::min(command.find_first_of(" \t\n/;|&()\"'", at), command.size());
+        if (LAUNCHERS.contains(command.substr(at, END - at)))
+            return true;
+        at = END + 1;
+    }
+    return false;
+}
+
 // Which agent caused this window? `full`: class and parent are known already.
 CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
     // The human just used this very program: it is theirs, whoever started it.
@@ -101,10 +112,12 @@ CAgent* CManager::adopter(const PHLWINDOW& w, bool full) const {
         if (!A->m_ws || HUMAN || A->m_spawnStem.empty() || AGO > 15000 || processAgeMs(PID) < AGO)
             continue;
         const auto SHORT = A->m_spawnStem.substr(0, A->m_spawnStem.find('-'));
-        const bool NAMED = !cls.empty() && (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)));
+        // "sh" is part of too many names
+        const bool NAMED =
+            cls.size() >= 3 && A->m_spawnStem.size() >= 3 && (cls.contains(A->m_spawnStem) || A->m_spawnStem.contains(cls) || (SHORT.size() >= 4 && cls.contains(SHORT)));
         // These say nothing about the window. Take it only if the human did not do anything
         // since then that could have opened it.
-        const bool ALONE = LAUNCHERS.contains(A->m_spawnStem) && std::max(m_lastHumanKey, m_lastHumanPointer) < A->m_spawnAt;
+        const bool ALONE = A->m_spawnLauncher && std::max(m_lastHumanKey, m_lastHumanPointer) < A->m_spawnAt;
         if (NAMED || (ALONE && AGO < 6000))
             return A;
     }

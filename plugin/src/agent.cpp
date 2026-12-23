@@ -385,8 +385,9 @@ void CAgent::doSpawn(const Args& a) {
     std::string stem = CMD.substr(0, CMD.find_first_of(" ;|&"));
     stem             = stem.substr(stem.find_last_of('/') + 1);
     std::ranges::transform(stem, stem.begin(), [](unsigned char c) { return std::tolower(c); });
-    m_spawnStem = stem;
-    m_spawnAt   = Clock::now();
+    m_spawnStem     = stem;
+    m_spawnLauncher = CManager::usesLauncher(CMD);
+    m_spawnAt       = Clock::now();
     m_result += std::format(" pid={}", *PID);
 }
 

@@ -11,6 +11,8 @@ import sys
 import time
 from urllib.parse import quote, unquote
 
+TIMEOUT = 30 * max(1, float(os.environ.get("SLOW", "1")) / 2)
+
 
 class AgentError(RuntimeError):
     def __init__(self, command, reply):
@@ -25,7 +27,7 @@ def socket_path():
 
 
 class Agent:
-    def __init__(self, name="test", hello=True, timeout=30):
+    def __init__(self, name="test", hello=True, timeout=TIMEOUT):
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.settimeout(timeout)
         self.sock.connect(socket_path())

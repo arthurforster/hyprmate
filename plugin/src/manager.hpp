@@ -54,6 +54,7 @@ namespace Offhand {
         bool                                      causedByAgent(wl_client* client, uint32_t serial) const;
         void                                      render(const Event::SRenderStageEvent& e);
         CAgent*                                   adopter(const PHLWINDOW& w, bool full) const;
+        static bool                               usesLauncher(const std::string& command);
 
         std::vector<std::unique_ptr<CConnection>> m_connections;
         int                                       m_listenFd     = -1;

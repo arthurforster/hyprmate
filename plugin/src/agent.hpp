@@ -100,6 +100,7 @@ namespace Offhand {
         std::vector<WP<CXDGPopupResource>> m_popups;
         std::set<pid_t>                    m_pids; // programs this agent started
         std::string                        m_spawnStem;
+        bool                               m_spawnLauncher = false; // it may ask a running program for a window
         Clock::time_point                  m_spawnAt;
 
       private:

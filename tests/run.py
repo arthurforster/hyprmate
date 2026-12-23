@@ -146,6 +146,10 @@ class GtkApp:
         return {"x": float(w["x"]) + layout[0], "y": float(w["y"]) + layout[1]}
 
 
+def key_repeat(rate):
+    ctl("eval", f"hl.config({{ input = {{ repeat_rate = {rate} }} }})")
+
+
 def refusal(agent, command, **args):
     """The error code, None if it worked."""
     try:
@@ -601,19 +605,21 @@ def stop_and_resume(s):
 @test
 def held_key(s):
     """Applications repeat a key themselves: stop and cancel must let go of it."""
+    key_repeat(25)
     a = s.agent("one", 2)
     a.do("spawn", cmd=f"foot -a robot sh -c 'stty -icanon -echo; exec cat > {s.dir}/agent'")
     window(a, "robot")
     for command in (lambda: ctl("offhand", "stop"), lambda: a.do("cancel")):
         a.send("key", keys="b", hold=9000)
         before = len(s.file("agent"))
-        until(lambda n=before: len(s.file("agent")) > n, "the key repeats")
+        until(lambda n=before: len(s.file("agent")) > n + 2, "the key repeats")
         command()
         time.sleep(1 * SLOW)
         count = len(s.file("agent"))
         time.sleep(1 * SLOW)
         equal(len(s.file("agent")), count, "characters after letting go")
         ctl("offhand", "resume")
+    key_repeat(0)
 
 
 @test
@@ -1073,6 +1079,8 @@ def viewer(s):
 
 def main():
     chosen = [t for t in TESTS if not sys.argv[1:] or t.__name__ in sys.argv[1:]]
+    # A terminal that hangs for a moment catches up on key repeats before it sees that the key was released.
+    key_repeat(0)
     human, failed = Human(), 0
     for t in chosen:
         s, start, error = Session(human), time.time(), None
