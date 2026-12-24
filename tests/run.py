@@ -412,14 +412,13 @@ def clipboard(s):
     s.expect("agent", "robot äöü\n")
 
     # the human copies something else and changes the focus, the agent still has its own
-    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    s.human_window("foot", "-a", "human", "sh", "-c", f"stty -icanon; exec cat > {s.dir}/human", cls="human")
     s.run("wl-copy", "newer")
     until(lambda: subprocess.run(["wl-paste", "-n"], check=False, capture_output=True, text=True).stdout == "newer", "the human copies")
     a.do("key", keys="ctrl+shift+v Return")
     s.expect("agent", "robot äöü\nrobot äöü\n")
     s.human.key("ctrl+shift+v")
-    s.human.type("\n")
-    s.expect("human", "newer\n")
+    s.expect("human", "newer")  # a terminal pastes when it gets round to it, so nothing may be typed before
     equal(subprocess.run(["wl-paste", "-n"], check=False, capture_output=True, text=True).stdout, "newer", "the human's clipboard")
 
 
