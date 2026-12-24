@@ -6,7 +6,7 @@
 
 use crate::dbus::{self, Bus, Message, Value};
 use crate::instance::Instance;
-use crate::plugin::Client;
+use crate::plugin::{Client, Error};
 use crate::sprite;
 use crate::status::{self, Status};
 use std::fs::File;
@@ -17,7 +17,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ITEM: &str = "org.kde.StatusNotifierItem";
 const MENU: &str = "com.canonical.dbusmenu";
@@ -25,11 +25,15 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";
 const SIZES: [usize; 2] = [24, 48];
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+/// Every bar takes this as "does not have such a property".
+const INVALID: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 
 /// Ids in the menu; agents come from `AGENTS` on.
 const ROOT: i32 = 0;
-const TOGGLE: i32 = 1;
+const STOP: i32 = 1;
 const LINE: i32 = 2;
+const RESUME: i32 = 3;
 const AGENTS: i32 = 10;
 
 const ITEM_XML: &str = r#"<node><interface name="org.kde.StatusNotifierItem">
@@ -101,23 +105,38 @@ fn serve(instance: &Instance) -> Option<()> {
         still_open.fetch_and(connected, Ordering::Relaxed);
         let _ = (&ringer).write(&[1]); // full means that it rings already
     };
+    // A Hyprland that hangs for a while is no reason to give up: nobody else would show the symbol.
+    let patient = |result| match result {
+        Err(Error::Timeout(_)) => Some(None),
+        other => other.ok().map(Some),
+    };
     let client = status::connect(instance, changed).ok()?;
+    while patient(status::subscribe(&client).map(|()| Status::default()))?.is_none() {}
     let mut item: Option<Item> = None;
+    let mut last_click = None;
     loop {
-        let status = Status::ask(&client).ok()?;
+        let Some(status) = patient(Status::ask(&client))? else { continue };
         if status.agents.is_empty() {
             item = None;
         } else if let Some(shown) = &mut item {
             if shown.update(status).is_err() {
-                item = None; // tried again at the next change
+                item = None;
+                continue;
             }
         } else {
-            item = Item::new(status).ok();
+            // Without a bus here, another process may still have one.
+            item = Some(Item::new(status).ok()?);
         }
         // Until something changes, answer the bar.
         while !wait(&bell, item.as_ref().map(|i| &i.bus)) {
             if let Some(shown) = &mut item {
                 match shown.answer() {
+                    Ok(Action::Click) => {
+                        // A double click is one click.
+                        if last_click.replace(Instant::now()).is_none_or(|t: Instant| t.elapsed() > DOUBLE_CLICK) {
+                            act(shown.face.toggle(), &client, instance);
+                        }
+                    }
                     Ok(action) => act(action, &client, instance),
                     Err(_) => item = None,
                 }
@@ -142,6 +161,8 @@ fn wait(bell: &UnixStream, bus: Option<&Bus>) -> bool {
 #[derive(Debug, PartialEq)]
 enum Action {
     Nothing,
+    /// On the symbol itself: stop or resume.
+    Click,
     Stop,
     Resume,
     Watch(String),
@@ -149,7 +170,7 @@ enum Action {
 
 fn act(action: Action, client: &Client, instance: &Instance) {
     let command = match action {
-        Action::Nothing => return,
+        Action::Nothing | Action::Click => return,
         Action::Stop => "stop",
         Action::Resume => "resume",
         Action::Watch(agent) => {
@@ -157,6 +178,8 @@ fn act(action: Action, client: &Client, instance: &Instance) {
             // Standard output belongs to the MCP client.
             let mut view = Command::new("/proc/self/exe");
             view.arg0("hyprmate").args(["view", "--agent", &agent]).env("HYPRLAND_INSTANCE_SIGNATURE", &instance.signature);
+            // Ours may be from an older session.
+            view.env_remove("WAYLAND_DISPLAY").env_remove("WAYLAND_SOCKET");
             view.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
             if let Ok(mut child) = view.spawn() {
                 std::thread::spawn(move || child.wait());
@@ -207,8 +230,8 @@ impl Item {
         let (body, action) = self.face.call(&m);
         if m.wants_answer() {
             self.bus.send(match body {
-                Some(body) => m.answer(body),
-                None => m.refuse("org.freedesktop.DBus.Error.UnknownMethod", "Hyprmate does not have this"),
+                Ok(body) => m.answer(body),
+                Err(error) => m.refuse(error, "Hyprmate does not have this"),
             })?;
         }
         Ok(action)
@@ -265,8 +288,8 @@ impl Face {
         if self.status.stopped { Action::Resume } else { Action::Stop }
     }
 
-    /// The answer, `None` if there is no such method, and what to do.
-    fn call(&self, m: &Message) -> (Option<Vec<Value>>, Action) {
+    /// The answer or the name of an error, and what to do.
+    fn call(&self, m: &Message) -> (Result<Vec<Value>, &'static str>, Action) {
         let on_menu = m.path == MENU_PATH;
         let mut action = Action::Nothing;
         let body = match (m.interface.as_str(), m.member.as_str()) {
@@ -282,17 +305,17 @@ impl Face {
                 let all = if on_menu { menu_properties() } else { self.properties() };
                 match all.into_iter().find(|(name, _)| *name == m.arg(1).text()) {
                     Some((_, value)) => vec![value.variant()],
-                    None => return (None, action),
+                    None => return (Err(INVALID), action),
                 }
             }
             (ITEM | "", "Activate") => {
-                action = self.toggle();
+                action = Action::Click;
                 vec![]
             }
             (ITEM | "", "SecondaryActivate" | "ContextMenu" | "Scroll") => vec![],
             (MENU | "", "GetLayout") => match self.layout(m.arg(0).int().unwrap_or(ROOT)) {
                 Some(layout) => vec![Value::Uint(self.revision), layout],
-                None => return (None, action),
+                None => return (Err(INVALID), action),
             },
             (MENU | "", "GetGroupProperties") => {
                 let wanted: Vec<i32> = m.arg(0).items().iter().filter_map(Value::int).collect();
@@ -303,7 +326,7 @@ impl Face {
                 let entry = self.all_entries().find(|(id, _)| m.arg(0).int() == Some(*id));
                 match entry.and_then(|(_, p)| p.into_iter().find(|(name, _)| *name == m.arg(1).text())) {
                     Some((_, value)) => vec![value.variant()],
-                    None => return (None, action),
+                    None => return (Err(INVALID), action),
                 }
             }
             (MENU | "", "Event") => {
@@ -318,9 +341,9 @@ impl Face {
             }
             (MENU | "", "AboutToShow") => vec![Value::Bool(false)],
             (MENU | "", "AboutToShowGroup") => vec![Value::Array("i".into(), vec![]), Value::Array("i".into(), vec![])],
-            _ => return (None, action),
+            _ => return (Err("org.freedesktop.DBus.Error.UnknownMethod"), action),
         };
-        (Some(body), action)
+        (Ok(body), action)
     }
 
     fn properties(&self) -> Vec<(&'static str, Value)> {
@@ -356,8 +379,8 @@ impl Face {
             entries.push((id, vec![("label", label.replace('_', "__").as_str().into()), ("enabled", Value::Bool(!a.workspace.is_empty()))]));
         }
         entries.push((LINE, vec![("type", "separator".into())]));
-        let label = if self.status.stopped { "Let all agents continue" } else { "Stop all agents" };
-        entries.push((TOGGLE, vec![("label", label.into())]));
+        let (id, label) = if self.status.stopped { (RESUME, "Let all agents continue") } else { (STOP, "Stop all agents") };
+        entries.push((id, vec![("label", label.into())]));
         entries
     }
 
@@ -380,7 +403,9 @@ impl Face {
     fn event(&self, id: &Value, event: &Value) -> Action {
         match id.int() {
             _ if event.text() != "clicked" => Action::Nothing,
-            Some(TOGGLE) => self.toggle(),
+            // Not "the other one": the menu may be out of date.
+            Some(STOP) => Action::Stop,
+            Some(RESUME) => Action::Resume,
             Some(id @ AGENTS..) => self.names.get((id - AGENTS) as usize).map_or(Action::Nothing, |name| Action::Watch(name.clone())),
             _ => Action::Nothing,
         }
@@ -420,10 +445,10 @@ mod tests {
         assert_eq!(face.call(&click(AGENTS + 1)).1, Action::Watch("b_c".into()));
         assert_eq!(face.call(&click(AGENTS + 7)).1, Action::Nothing);
         let entries = face.entries();
-        assert_eq!(entries.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [AGENTS + 1, AGENTS + 2, LINE, TOGGLE]);
+        assert_eq!(entries.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [AGENTS + 1, AGENTS + 2, LINE, STOP]);
         assert_eq!(entries[0].1[0].1, "Watch b__c on workspace 2".into());
         assert_eq!(entries[1].1[1].1, Value::Bool(false));
-        let all = Message::call("", MENU_PATH, MENU, "GetGroupProperties", vec![Value::Array("i".into(), vec![Value::Int(ROOT), Value::Int(TOGGLE)])]);
+        let all = Message::call("", MENU_PATH, MENU, "GetGroupProperties", vec![Value::Array("i".into(), vec![Value::Int(ROOT), Value::Int(STOP)])]);
         assert_eq!(face.call(&all).0.unwrap()[0].items().len(), 2);
     }
 
@@ -431,11 +456,12 @@ mod tests {
     fn stop_and_continue() {
         let mut face = Face::new(status(&[agent("a", "1")]));
         let activate = Message::call("", ITEM_PATH, ITEM, "Activate", vec![Value::Int(0), Value::Int(0)]);
-        assert_eq!((face.call(&activate).1, face.call(&click(TOGGLE)).1), (Action::Stop, Action::Stop));
+        assert_eq!((face.call(&activate).1, face.toggle(), face.call(&click(STOP)).1), (Action::Click, Action::Stop, Action::Stop));
         assert_eq!(face.update(status(&[agent("a", "1")])), []);
         let members = |signals: Vec<Message>| signals.into_iter().map(|s| s.member).collect::<Vec<_>>();
         assert_eq!(members(face.update(Status { stopped: true, ..face.status.clone() })), ["NewToolTip", "LayoutUpdated", "NewIcon"]);
-        assert_eq!((face.call(&activate).1, face.call(&click(TOGGLE)).1), (Action::Resume, Action::Resume));
+        assert_eq!((face.toggle(), face.call(&click(RESUME)).1), (Action::Resume, Action::Resume));
+        assert_eq!(face.call(&click(STOP)).1, Action::Stop); // from a menu that was opened before
         assert_eq!(members(face.update(status(&[agent("a", "3")]))).len(), 3);
         assert_eq!(members(face.update(status(&[agent("a", "4")]))).len(), 2); // same colour
     }

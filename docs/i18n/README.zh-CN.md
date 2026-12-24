@@ -117,7 +117,7 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
 
 ## 状态栏图标
 
-只要有智能体处于连接状态，状态栏的托盘中就会出现一个与它颜色相同的小指针。智能体被停止时，它会变成红色的停止标志。单击图标可以停止所有智能体，或让它们继续；菜单会显示谁在哪个工作区工作，并可打开实时画面。无需任何设置：`hyprmate mcp` 会自己显示图标，没有智能体时图标就会消失。任何带有 StatusNotifierItem 托盘的状态栏都可以显示它，例如 Waybar 和 Noctalia。使用 `hyprmate mcp --no-tray` 可以不显示图标。
+只要有智能体处于连接状态，状态栏的托盘中就会出现一个与它颜色相同的小指针。智能体被停止时，它会变成红色的停止标志。单击图标可以停止所有智能体，或让它们继续；菜单会显示谁在哪个工作区工作，并可打开实时画面。无需任何设置：`hyprmate mcp` 会自己显示图标，没有智能体时图标就会消失。任何带有 StatusNotifierItem 托盘的状态栏都可以显示它，例如 Waybar 和 Noctalia。用 `hyprmate mcp --no-tray` 启动的服务器不会显示图标。
 
 对于没有托盘的状态栏，或者你自己的显示组件，`hyprmate status --watch --json` 会在每次变化时输出一行，格式与 Waybar 的自定义模块一致：
 
@@ -126,6 +126,7 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
     "exec": "hyprmate status --watch --json",
     "return-type": "json",
     "format": "agents: {text}",
+    "hide-empty-text": true,
     "on-click": "hyprctl hyprmate toggle"
 }
 ```

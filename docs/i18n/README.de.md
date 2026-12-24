@@ -148,7 +148,8 @@ Farbe. Sind die Agenten gestoppt, wird daraus ein rotes Stoppschild. Ein Klick s
 lässt sie weiterarbeiten, das Menü zeigt, wer auf welchem Workspace arbeitet, und öffnet die Live-Ansicht.
 Einzurichten ist nichts: `hyprmate mcp` zeigt das Symbol selbst an, und ohne Agenten verschwindet es. Jede
 Leiste mit einem Infobereich für StatusNotifierItem kann es anzeigen, zum Beispiel Waybar und Noctalia.
-`hyprmate mcp --no-tray` lässt es weg.
+Ein mit
+`hyprmate mcp --no-tray` gestarteter Server zeigt es nicht an.
 
 Für Leisten ohne Infobereich oder eine eigene Anzeige gibt `hyprmate status --watch --json` bei jeder
 Änderung eine Zeile aus, im Format eines eigenen Waybar-Moduls:
@@ -158,6 +159,7 @@ Für Leisten ohne Infobereich oder eine eigene Anzeige gibt `hyprmate status --w
     "exec": "hyprmate status --watch --json",
     "return-type": "json",
     "format": "agents: {text}",
+    "hide-empty-text": true,
     "on-click": "hyprctl hyprmate toggle"
 }
 ```

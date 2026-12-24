@@ -148,7 +148,8 @@ los agentes están detenidos, se convierte en una señal de stop roja. Un clic d
 les permite continuar; el menú muestra quién trabaja en qué workspace y abre la vista en directo.
 No hay nada que configurar: `hyprmate mcp` muestra el icono por sí mismo y, sin agentes, desaparece. Puede
 mostrarlo cualquier barra con una bandeja para StatusNotifierItem, por ejemplo Waybar y Noctalia.
-`hyprmate mcp --no-tray` lo omite.
+Un servidor iniciado con
+`hyprmate mcp --no-tray` no lo muestra.
 
 Para una barra sin bandeja o un indicador propio, `hyprmate status --watch --json` escribe una línea con
 cada cambio, en el formato de un módulo personalizado de Waybar:
@@ -158,6 +159,7 @@ cada cambio, en el formato de un módulo personalizado de Waybar:
     "exec": "hyprmate status --watch --json",
     "return-type": "json",
     "format": "agents: {text}",
+    "hide-empty-text": true,
     "on-click": "hyprctl hyprmate toggle"
 }
 ```

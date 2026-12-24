@@ -1431,6 +1431,7 @@ def symbol(s):
     for state in ("(stopped)", "(running)"):
         s.human.click(x, y)
         until(lambda state=state: state in ctl("hyprmate", "status"), f"a click on the symbol: {state}")
+        time.sleep(0.6)  # sooner it would be a double click, which counts as one
 
     # The menu follows what happens in Hyprland.
     other = s.agent("other_one", 3)

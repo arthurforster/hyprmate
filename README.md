@@ -141,7 +141,8 @@ As long as an agent is connected, a small pointer in its colour appears in the t
 into a red stop sign while the agents are stopped. A click stops all agents or lets them continue, the menu
 shows who works on which workspace and opens the live view. There is nothing to set up: `hyprmate mcp`
 shows the symbol itself, and without agents it is gone. Every bar with a tray for StatusNotifierItem can
-show it, for example Waybar and Noctalia. `hyprmate mcp --no-tray` leaves it out.
+show it, for example Waybar and Noctalia. A server started with
+`hyprmate mcp --no-tray` does not show it.
 
 For a bar without a tray, or a display of your own, `hyprmate status --watch --json` prints one line at
 every change, in the format of a custom module of Waybar:
@@ -151,6 +152,7 @@ every change, in the format of a custom module of Waybar:
     "exec": "hyprmate status --watch --json",
     "return-type": "json",
     "format": "agents: {text}",
+    "hide-empty-text": true,
     "on-click": "hyprctl hyprmate toggle"
 }
 ```

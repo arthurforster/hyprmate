@@ -149,7 +149,8 @@ os agentes estão parados, ele vira uma placa de pare vermelha. Um clique para t
 que continuem; o menu mostra quem trabalha em qual workspace e abre a visualização ao vivo. Não há
 nada para configurar: o próprio `hyprmate mcp` mostra o ícone e, sem agentes, ele desaparece. Qualquer barra
 com bandeja para StatusNotifierItem pode mostrá-lo, por exemplo Waybar e Noctalia.
-`hyprmate mcp --no-tray` o omite.
+Um servidor iniciado com
+`hyprmate mcp --no-tray` não o mostra.
 
 Para uma barra sem bandeja ou um indicador próprio, `hyprmate status --watch --json` escreve uma linha a
 cada mudança, no formato de um módulo personalizado do Waybar:
@@ -159,6 +160,7 @@ cada mudança, no formato de um módulo personalizado do Waybar:
     "exec": "hyprmate status --watch --json",
     "return-type": "json",
     "format": "agents: {text}",
+    "hide-empty-text": true,
     "on-click": "hyprctl hyprmate toggle"
 }
 ```

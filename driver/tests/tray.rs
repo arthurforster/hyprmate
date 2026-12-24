@@ -121,10 +121,12 @@ fn symbol_in_the_bar() {
     // A click stops everybody, the next one lets them continue.
     let activate = || bus.busctl(&["call", &item, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0"]).unwrap();
     activate();
+    activate(); // a double click counts once
     until("a different picture", || (picture() != working).then_some(()));
     assert!(s.output(&["status"]).starts_with("STOPPED"));
-    assert_eq!(bus.menu(&item)[2].1, "Let all agents continue");
-    bus.click(&item, 1);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(bus.menu(&item)[2], (3, "Let all agents continue".into()));
+    bus.click(&item, 3);
     until("the picture from before", || (picture() == working).then_some(()));
 
     // A second server does not add a symbol, but its agent is on the menu; it takes over in the end.

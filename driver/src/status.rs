@@ -121,6 +121,7 @@ pub fn watch() {
 fn follow(report: &mut dyn FnMut(&Status)) -> Result<(), String> {
     let (tx, events) = mpsc::channel();
     let client = connect(&Instance::find()?, move |open| _ = tx.send(open)).map_err(|e| e.to_string())?;
+    subscribe(&client).map_err(|e| e.to_string())?;
     loop {
         report(&Status::ask(&client).map_err(|e| e.to_string())?);
         // Several changes at once need only one question.
@@ -132,16 +133,18 @@ fn follow(report: &mut dyn FnMut(&Status)) -> Result<(), String> {
     }
 }
 
-/// A connection that reports changes of the status: `true`, and `false` when it ends.
+/// A connection that reports changes of the status after [`subscribe`]: `true`, and `false` when it ends.
 pub fn connect(instance: &Instance, changed: impl Fn(bool) + Send + 'static) -> Result<Client, Error> {
     let on_event = move |event: &str, _: &crate::proto::Fields| match event {
         "agents" | "stopped" | "resumed" => changed(true),
         CLOSED => changed(false),
         _ => {}
     };
-    let client = Client::connect(&instance.plugin_socket(), Box::new(on_event))?;
-    client.call("subscribe", &[("events", "agents".into())], QUICK)?;
-    Ok(client)
+    Client::connect(&instance.plugin_socket(), Box::new(on_event))
+}
+
+pub fn subscribe(client: &Client) -> Result<(), Error> {
+    client.call("subscribe", &[("events", "agents".into())], QUICK).map(|_| ())
 }
 
 /// A bar that was closed does not end the programs it started, and without a change we would not

@@ -154,7 +154,8 @@ votre barre. Il devient un panneau stop rouge lorsque les agents sont arrêtés.
 agents ou les laisse continuer ; le menu montre qui travaille sur quel espace de travail et ouvre la vue en
 direct. Il n'y a rien à configurer : `hyprmate mcp` affiche lui-même l'icône, qui disparaît quand il n'y a
 plus d'agent. Toute barre dotée d'une zone de notification StatusNotifierItem peut l'afficher, par exemple
-Waybar et Noctalia. `hyprmate mcp --no-tray` la supprime.
+Waybar et Noctalia. Un serveur lancé avec
+`hyprmate mcp --no-tray` ne l'affiche pas.
 
 Pour une barre sans zone de notification ou un affichage personnel, `hyprmate status --watch --json` écrit
 une ligne à chaque changement, au format d'un module personnalisé de Waybar :
@@ -164,6 +165,7 @@ une ligne à chaque changement, au format d'un module personnalisé de Waybar :
     "exec": "hyprmate status --watch --json",
     "return-type": "json",
     "format": "agents: {text}",
+    "hide-empty-text": true,
     "on-click": "hyprctl hyprmate toggle"
 }
 ```

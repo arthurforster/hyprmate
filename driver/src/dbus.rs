@@ -392,16 +392,15 @@ impl Message {
 // ---------------------------------------------------------------- connection
 
 /// Where the session bus listens. Programs started without the session's environment find it too.
-fn addresses(from_env: Option<&str>) -> Vec<SocketAddr> {
-    let default = || SocketAddr::from_pathname(crate::instance::runtime_dir().join("bus")).into_iter().collect();
-    from_env.filter(|a| !a.is_empty()).map_or_else(default, |list| {
-        let address = |one: &str| {
-            let (key, value) = one.strip_prefix("unix:")?.split(',').find_map(|part| part.split_once('=').filter(|(k, _)| ["path", "abstract"].contains(k)))?;
-            let value = crate::proto::decode(value);
-            if key == "path" { SocketAddr::from_pathname(PathBuf::from(value)).ok() } else { SocketAddr::from_abstract_name(value).ok() }
-        };
-        list.split(';').filter_map(address).collect()
-    })
+/// The variable may also be from a session that has ended.
+fn addresses(from_env: &str) -> Vec<SocketAddr> {
+    let address = |one: &str| {
+        let (key, value) = one.strip_prefix("unix:")?.split(',').find_map(|part| part.split_once('=').filter(|(k, _)| ["path", "abstract"].contains(k)))?;
+        let value = crate::proto::decode(value);
+        if key == "path" { SocketAddr::from_pathname(PathBuf::from(value)).ok() } else { SocketAddr::from_abstract_name(value).ok() }
+    };
+    let default = SocketAddr::from_pathname(crate::instance::runtime_dir().join("bus")).ok();
+    from_env.split(';').filter_map(address).chain(default).collect()
 }
 
 pub struct Bus {
@@ -417,8 +416,8 @@ impl AsRawFd for Bus {
 
 impl Bus {
     pub fn session() -> Result<Self> {
-        let from_env = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
-        let stream = addresses(from_env.as_deref()).iter().find_map(|a| UnixStream::connect_addr(a).ok());
+        let from_env = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+        let stream = addresses(&from_env).iter().find_map(|a| UnixStream::connect_addr(a).ok());
         Self::start(stream.ok_or_else(|| Error::new(ErrorKind::NotFound, "no session bus"))?)
     }
 
@@ -538,10 +537,11 @@ mod tests {
 
     #[test]
     fn where_the_bus_is() {
-        let paths = |s: &str| addresses(Some(s)).iter().map(|a| a.as_pathname().map(|p| p.display().to_string())).collect::<Vec<_>>();
-        assert_eq!(paths("unix:path=/run/user/1/bus,guid=ab"), [Some("/run/user/1/bus".into())]);
-        assert_eq!(paths("tcp:host=x;unix:guid=1,path=/a%20b"), [Some("/a b".into())]);
-        assert_eq!(addresses(Some("unix:abstract=/tmp/x"))[0].as_abstract_name(), Some(&b"/tmp/x"[..]));
-        assert!(addresses(None)[0].as_pathname().unwrap().ends_with("bus"));
+        let paths = |s: &str| addresses(s).iter().map(|a| a.as_pathname().unwrap().display().to_string()).collect::<Vec<_>>();
+        let default = crate::instance::runtime_dir().join("bus").display().to_string();
+        assert_eq!(paths(""), std::slice::from_ref(&default));
+        assert_eq!(paths("unix:path=/run/user/1/bus,guid=ab"), ["/run/user/1/bus".into(), default.clone()]);
+        assert_eq!(paths("tcp:host=x;unix:guid=1,path=/a%20b"), ["/a b".into(), default]);
+        assert_eq!(addresses("unix:abstract=/tmp/x")[0].as_abstract_name(), Some(&b"/tmp/x"[..]));
     }
 }
