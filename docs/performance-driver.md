@@ -135,7 +135,7 @@ The code needs no vector instructions; on x86-64 it uses AVX2 if there is some. 
 
 ## Tests
 
-`cargo test`: 49 tests. 81 % of the lines were run by the 47 that existed when that was measured
+`cargo test`: 55 tests. 81 % of the lines were run by the 47 that existed when that was measured
 (`cargo llvm-cov`). Not covered are `view.rs` (0 %) and most of `capture/wayland.rs` (29 %), which need a
 compositor; they were tried by hand in the VM with the real plugin.
 

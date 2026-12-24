@@ -11,7 +11,7 @@ processor. The human was simulated with a virtual mouse and keyboard of its own.
 | # | Round | Tools | Result |
 |---|---|---|---|
 | 1 | Static analysis | gcc `-Wall -Wextra -Werror`, clang-tidy, cppcheck, clippy, ruff, shellcheck, actionlint, namcap | no findings left |
-| 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 49 of 49; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
+| 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 55 of 55; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
 | 3 | End to end | `tests/run.py`: human and agents at the same time | 41 of 41 |
 | 4 | Real programs | GTK 4, Qt 6, Chromium, Firefox, XWayland, foot, hyprlock | all pass, part of round 3 |
 | 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 41 tests, no report |
@@ -65,6 +65,9 @@ The measurements led to two improvements: recording costs about half as much, an
 waits for menus in a terminal: 21 ms instead of 267 ms. While testing that, clicks turned out to get lost directly
 after a choice in a drop-down list of Chromium on a slow machine. The pointer now waits until the list is gone.
 
+Then it was used for real: a Claude Code session wrote a list into a text editor on workspace 2 while the user went
+on working on workspace 1, without a jump of the pointer, a lost focus or a stutter.
+
 ## What is not checked
 
 - **Several real monitors**, high refresh rates on more than one, HDR, graphics cards other than AMD. Monitors
@@ -72,7 +75,10 @@ after a choice in a drop-down list of Chromium on a slow machine. The pointer no
   real ones; reports are welcome.
 - Installation with **hyprpm**. The package and the plain build are tested.
 - **Input methods** (fcitx, ibus), touch screens and tablets together with an agent.
-- A real **Claude Code** as the MCP client. The tests speak the same protocol to `hyprmate mcp`.
+- A real **Claude Code** as the MCP client only had that one task so far. The tests speak the same protocol to
+  `hyprmate mcp`.
+- `hyprmate setup` ran against a real Hyprland and, separately, its commands against a real Claude Code, but not yet
+  with the desktop app.
 
 ## Known gaps
 
