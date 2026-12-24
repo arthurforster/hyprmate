@@ -11,15 +11,15 @@ processor. The human was simulated with a virtual mouse and keyboard of its own.
 | # | Round | Tools | Result |
 |---|---|---|---|
 | 1 | Static analysis | gcc `-Wall -Wextra -Werror`, clang-tidy, cppcheck, clippy, ruff, shellcheck, actionlint, namcap | no findings left |
-| 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 55 of 55; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
-| 3 | End to end | `tests/run.py`: human and agents at the same time | 43 of 43 |
+| 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 66 of 66; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
+| 3 | End to end | `tests/run.py`: human and agents at the same time | 44 of 44 |
 | 4 | Real programs | GTK 4, Qt 6, Chromium, Firefox, XWayland, foot, hyprlock | all pass, part of round 3 |
-| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 43 tests, no report; three of them only passed when repeated, because the slowed-down machine was too busy or the test did not wait |
+| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 44 tests, no report; two of them failed once and passed when repeated, because the slowed-down machine was too busy to deliver a picture in time |
 | 6 | Random input | malformed commands from 40 seeds, with the sanitizers | no crash, no report |
 | 7 | Endurance | three agents and a human at once, 25 minutes, about 1 500 random commands | nothing unexpected; open files 93 before and after; Hyprland's private memory grew from 101 to 116 MB in the first minutes, then stayed between 112 and 120 MB |
 | 8 | Performance | perf, callgrind, heaptrack, strace, time per command | [plugin](performance-plugin.md), [driver](performance-driver.md) |
 | 9 | Security | review of the attack surface, cargo-deny (advisories, licences), gitleaks over the whole history | findings fixed; no known vulnerable dependency, no secret |
-| 10 | Independent reviews, installation | three reviews by reviewers who had not written the code; package built from a fresh clone, installed and tested | findings fixed, see below; five tests with the installed package pass |
+| 10 | Independent reviews, installation | four reviews by reviewers who had not written the code; package built from a fresh clone, installed and tested | findings fixed, see below; five tests with the installed package pass |
 
 Rounds 1 to 6 were repeated after the changes that followed the first run on a real computer; the coverage was
 not measured again. Round 7 ran before the changes that followed the third review.
@@ -42,6 +42,7 @@ The more interesting mistakes, all fixed and most of them with a test:
 - A click of an agent could count as a click of the human when a program asked Hyprland for the focus.
 - Stop did not survive reloading the plugin.
 - Window titles were visible to agents while the screen was locked.
+- A server without a usable D-Bus could keep all others from showing the symbol in the bar.
 
 ## On a real computer
 
