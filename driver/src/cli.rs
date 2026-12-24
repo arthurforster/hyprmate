@@ -5,7 +5,7 @@ use crate::capture::{self, Mode};
 use crate::instance::Instance;
 use crate::plugin::{Client, Reply};
 use crate::proto::{coord, tidy};
-use crate::{doctor, mcp, picture, record, view};
+use crate::{doctor, mcp, picture, record, setup, view};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,8 +14,12 @@ use std::time::Duration;
 const HELP: &str = "\
 hyprmate - AI agents with their own mouse and keyboard in your Hyprland session
 
-  hyprmate mcp                          MCP server on stdin/stdout, for Claude Code:
-                                            claude mcp add hyprmate -- hyprmate mcp
+  hyprmate setup                        load the plugin in Hyprland and connect Claude Code
+      --dry-run        only show what would change
+      --undo           take it back
+      --config FILE    instead of ~/.config/hypr/hyprland.lua
+      --plugin FILE    hyprmate.so, if it is not where the package puts it
+  hyprmate mcp                          MCP server on stdin/stdout, started by Claude Code
       --max-edge N     longest side of returned pictures (default 1568, 0 = full size)
       --quality N      JPEG quality 1-100 (default 80)
   hyprmate view [WORKSPACE | --agent NAME] [--fps N]
@@ -151,6 +155,15 @@ fn dispatch(command: &str, rest: &[String]) -> Result<bool, String> {
         "resume" => {
             ask_plugin("resume")?;
             println!("Agents may work again.");
+        }
+        "setup" => {
+            let a = Args::parse(rest, &["--config", "--plugin"], &["--dry-run", "--undo"])?;
+            if let Some(extra) = a.rest.first() {
+                return Err(format!("setup does not know '{extra}', see hyprmate --help"));
+            }
+            let on = |flag: &str| a.switches.iter().any(|s| s == flag);
+            let file = |flag: &str| a.get(flag).map(PathBuf::from);
+            return setup::run(&setup::Options { undo: on("--undo"), dry_run: on("--dry-run"), config: file("--config"), plugin: file("--plugin") });
         }
         "doctor" => return Ok(doctor::run()),
         "version" | "--version" | "-V" => println!("hyprmate {}", env!("CARGO_PKG_VERSION")),

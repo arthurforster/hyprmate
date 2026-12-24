@@ -69,13 +69,6 @@ cd hyprmate/packaging
 makepkg -si
 ```
 
-Ajoutez ensuite cette ligne à votre configuration Hyprland, `~/.config/hypr/hyprland.lua`. Le plugin est
-chargé dès que vous enregistrez le fichier, puis à chaque ouverture de session.
-
-```lua
-hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
-```
-
 ### Avec hyprpm
 
 ```sh
@@ -86,22 +79,31 @@ hyprpm enable hyprmate
 cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
-`cargo` place le programme dans `~/.cargo/bin`, qui doit figurer dans votre `PATH`. Pour charger le
-plugin à chaque ouverture de session, ajoutez à `~/.config/hypr/hyprland.lua` :
+`cargo` place le programme dans `~/.cargo/bin`, qui doit figurer dans votre `PATH`.
 
-```lua
-hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
-```
+## Configurer
 
-### Vérifier l'installation
+Une seule commande, dans un terminal sous Hyprland :
 
 ```sh
-hyprmate doctor
+hyprmate setup
 ```
 
-Cette commande indique tout ce qui manque et comment y remédier.
+Elle montre tout ce qu'elle fait :
 
-### Après une mise à jour d'Hyprland
+- Hyprland charge le plugin, tout de suite et à chaque ouverture de session. Pour cela,
+  `~/.config/hypr/hyprland.lua` reçoit, après une sauvegarde, une ligne qui charge le nouveau fichier
+  `hyprmate.lua` placé à côté.
+- Claude Code reçoit le serveur MCP, pour tous vos projets. Le Claude Code intégré à l'application de bureau
+  est trouvé lui aussi.
+- À la fin, elle vérifie l'installation et indique tout ce qui manque et comment y remédier.
+  `hyprmate doctor` fait la même vérification à tout moment.
+
+`hyprmate setup --dry-run` montre seulement les changements, `hyprmate setup --undo` les annule.
+
+Tout autre client MCP : lancez `hyprmate mcp` comme serveur stdio.
+
+## Après une mise à jour d'Hyprland
 
 Un plugin ne convient qu'à la version d'Hyprland pour laquelle il a été compilé. Après une mise à jour,
 Hyprland refuse de charger l'ancien et le signale ; votre session n'en souffre pas, mais les agents ne
@@ -112,16 +114,6 @@ peuvent plus travailler tant que vous ne l'avez pas recompilé :
 
 Fermez ensuite votre session et reconnectez-vous. Si la nouvelle version d'Hyprland a modifié quelque
 chose dont le plugin se sert, la compilation échoue jusqu'à la sortie d'une nouvelle version d'Hyprmate.
-
-## Connecter un client
-
-Claude Code, pour tous vos projets :
-
-```sh
-claude mcp add --scope user hyprmate -- hyprmate mcp
-```
-
-Tout autre client MCP : lancez `hyprmate mcp` comme serveur stdio.
 
 ## Première utilisation
 
@@ -144,21 +136,18 @@ dans le navigateur que vous êtes en train d'utiliser :
 
 ## Touche d'arrêt
 
-Ajoutez ceci à `~/.config/hypr/hyprland.lua`. La touche arrête tous les agents d'un coup et relâche tout
-ce qu'ils maintiennent enfoncé ; un nouvel appui les laisse reprendre.
+**Super + Maj + Échap** arrête tous les agents d'un coup et relâche tout ce qu'ils maintiennent enfoncé ; un
+nouvel appui les laisse reprendre. La touche est disponible dès que le plugin est chargé, y compris sur
+l'écran de verrouillage.
 
-```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
-```
-
-Il existe aussi `hl.plugin.hyprmate.stop()` et `hl.plugin.hyprmate.resume()` et, dans un terminal,
-`hyprmate stop` et `hyprmate resume`. Les programmes lancés par un agent continuent de tourner.
-
-Hyprland 0.57 ne lit plus l'ancien `hyprland.conf`, il n'y a donc que la forme Lua.
+Si votre propre configuration utilise déjà cette combinaison, elle reste à vous et Hyprmate vous le signale.
+Choisissez-en une autre avec l'option `stop_key`. Dans un terminal, il existe `hyprmate stop` et
+`hyprmate resume`, et pour vos propres raccourcis `hl.plugin.hyprmate.stop()`, `resume()` et `toggle()`. Les
+programmes lancés par un agent continuent de tourner.
 
 ## Options
 
-Plugin, dans `hyprland.lua`, ici avec les valeurs par défaut :
+Plugin, dans `~/.config/hypr/hyprmate.lua` ou `hyprland.lua`, ici avec les valeurs par défaut :
 
 ```lua
 if hl.plugin.hyprmate then
@@ -168,6 +157,7 @@ if hl.plugin.hyprmate then
         show_cursor = 1,    -- dessiner les pointeurs des agents
         show_label  = 1,    -- avec leurs noms
         cursor_size = 26,
+        stop_key    = "SUPER + SHIFT + Escape", -- "" = aucune touche
     } } })
 end
 ```

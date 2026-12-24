@@ -66,13 +66,6 @@ cd hyprmate/packaging
 makepkg -si
 ```
 
-Depois adicione esta linha à sua configuração do Hyprland, `~/.config/hypr/hyprland.lua`. O plugin é
-carregado assim que você salva o arquivo e a cada login.
-
-```lua
-hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
-```
-
 ### Com o hyprpm
 
 ```sh
@@ -83,22 +76,30 @@ hyprpm enable hyprmate
 cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
-O `cargo` coloca o programa em `~/.cargo/bin`, que precisa estar no seu `PATH`. Para carregar o plugin a
-cada login, adicione a `~/.config/hypr/hyprland.lua`:
+O `cargo` coloca o programa em `~/.cargo/bin`, que precisa estar no seu `PATH`.
 
-```lua
-hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
-```
+## Configurar
 
-### Verificar a instalação
+Um único comando, em um terminal dentro do Hyprland:
 
 ```sh
-hyprmate doctor
+hyprmate setup
 ```
 
-Ele aponta tudo o que está faltando e como resolver.
+Ele mostra tudo o que faz:
 
-### Depois de uma atualização do Hyprland
+- O Hyprland carrega o plugin, agora e a cada login. Para isso, `~/.config/hypr/hyprland.lua` recebe, depois
+  de um backup, uma linha que carrega o novo arquivo `hyprmate.lua` ao lado dele.
+- O Claude Code recebe o servidor MCP, para todos os seus projetos. O Claude Code que vem no aplicativo de
+  desktop também é encontrado.
+- No fim, ele verifica a instalação e indica tudo o que falta e como resolver. `hyprmate doctor` faz a mesma
+  verificação a qualquer momento.
+
+`hyprmate setup --dry-run` apenas mostra as mudanças, `hyprmate setup --undo` as desfaz.
+
+Qualquer outro cliente MCP: inicie `hyprmate mcp` como servidor stdio.
+
+## Depois de uma atualização do Hyprland
 
 Um plugin só serve para a versão do Hyprland para a qual foi compilado. Depois de uma atualização, o Hyprland
 se recusa a carregar o antigo e avisa. Sua sessão não é afetada, mas os agentes não conseguem trabalhar até
@@ -109,16 +110,6 @@ você recompilar o plugin:
 
 Depois encerre a sessão e entre de novo. Se o novo Hyprland mudou algo que o plugin usa, a compilação falha
 até sair uma nova versão do Hyprmate.
-
-## Conectar
-
-Claude Code, para todos os seus projetos:
-
-```sh
-claude mcp add --scope user hyprmate -- hyprmate mcp
-```
-
-Qualquer outro cliente MCP: inicie `hyprmate mcp` como servidor stdio.
 
 ## Primeiros passos
 
@@ -140,21 +131,18 @@ navegador que você está usando:
 
 ## Tecla de parada
 
-Adicione isto a `~/.config/hypr/hyprland.lua`. A tecla interrompe todos os agentes de uma vez e solta tudo
-o que eles estiverem segurando; ao pressioná-la de novo, eles podem continuar.
+**Super + Shift + Escape** interrompe todos os agentes de uma vez e solta tudo o que eles estiverem
+segurando; ao pressioná-la de novo, eles podem continuar. A tecla existe assim que o plugin é carregado,
+também na tela de bloqueio.
 
-```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
-```
-
-Também existem `hl.plugin.hyprmate.stop()` e `hl.plugin.hyprmate.resume()` e, no terminal, `hyprmate stop` e
-`hyprmate resume`. Os programas que um agente iniciou continuam rodando.
-
-O Hyprland 0.57 não lê mais o antigo `hyprland.conf`, por isso só existe a forma em Lua.
+Se a sua própria configuração já usa essa combinação, ela continua sendo sua e o Hyprmate avisa. Escolha
+outra com a opção `stop_key`. No terminal existem `hyprmate stop` e `hyprmate resume` e, para os seus
+próprios atalhos, `hl.plugin.hyprmate.stop()`, `resume()` e `toggle()`. Os programas que um agente iniciou
+continuam rodando.
 
 ## Opções
 
-Plugin, em `hyprland.lua`, aqui com os valores padrão:
+Plugin, em `~/.config/hypr/hyprmate.lua` ou `hyprland.lua`, aqui com os valores padrão:
 
 ```lua
 if hl.plugin.hyprmate then
@@ -164,6 +152,7 @@ if hl.plugin.hyprmate then
         show_cursor = 1,    -- desenhar os ponteiros dos agentes
         show_label  = 1,    -- com os nomes deles
         cursor_size = 26,
+        stop_key    = "SUPER + SHIFT + Escape", -- "" = nenhuma tecla
     } } })
 end
 ```

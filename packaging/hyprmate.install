@@ -1,0 +1,3 @@
+post_install() {
+  echo "hyprmate: now run 'hyprmate setup' in a terminal inside Hyprland, as your own user."
+}

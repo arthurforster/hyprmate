@@ -1,6 +1,7 @@
 #pragma once
 
 #include "connection.hpp"
+#include "stopkey.hpp"
 
 namespace Hyprmate {
     class CManager {
@@ -25,8 +26,10 @@ namespace Hyprmate {
         void        disconnectAll(); // before the manager goes away, agents need it
         void        stop();
         void        resume();
+        void        toggle();
         std::string status() const;
         bool        m_stopped = false;
+        CStopKey    m_stopKey{[this] { toggle(); }};
 
         // event for everybody interested in this workspace
         void              emit(const PHLWORKSPACE& ws, const std::string& event, const std::string& payload);
@@ -65,7 +68,7 @@ namespace Hyprmate {
         bool                                      m_rescan       = false; // surfaces came or went; look at the next tick
         std::string                               m_socketPath, m_stopPath;
         SP<CEventLoopTimer>                       m_tickTimer, m_frameTimer;
-        Clock::time_point                         m_lastTick;
+        Clock::time_point                         m_lastTick, m_lastToggle;
 
         struct SWatched {
             WP<CWLSurfaceResource> surf;

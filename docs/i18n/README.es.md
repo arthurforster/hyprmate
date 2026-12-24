@@ -65,13 +65,6 @@ cd hyprmate/packaging
 makepkg -si
 ```
 
-Después añade esta línea a tu configuración de Hyprland, `~/.config/hypr/hyprland.lua`. El plugin se carga
-en cuanto guardas el archivo y cada vez que inicias sesión.
-
-```lua
-hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
-```
-
 ### Con hyprpm
 
 ```sh
@@ -82,22 +75,30 @@ hyprpm enable hyprmate
 cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
-`cargo` deja el programa en `~/.cargo/bin`, que tiene que estar en tu `PATH`. Para que el plugin se cargue
-cada vez que inicias sesión, añade a `~/.config/hypr/hyprland.lua`:
+`cargo` deja el programa en `~/.cargo/bin`, que tiene que estar en tu `PATH`.
 
-```lua
-hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
-```
+## Configurarlo
 
-### Comprobar la instalación
+Un solo comando, en una terminal dentro de Hyprland:
 
 ```sh
-hyprmate doctor
+hyprmate setup
 ```
 
-Te dice todo lo que falta y cómo arreglarlo.
+Muestra todo lo que hace:
 
-### Después de actualizar Hyprland
+- Hyprland carga el plugin, ahora y cada vez que inicias sesión. Para ello `~/.config/hypr/hyprland.lua`
+  recibe, tras una copia de seguridad, una línea que carga el nuevo archivo `hyprmate.lua` situado al lado.
+- Claude Code recibe el servidor MCP, para todos tus proyectos. También encuentra el Claude Code incluido
+  en la aplicación de escritorio.
+- Al final comprueba la instalación e indica todo lo que falta y cómo solucionarlo. `hyprmate doctor` hace
+  la misma comprobación en cualquier momento.
+
+`hyprmate setup --dry-run` solo muestra los cambios, `hyprmate setup --undo` los deshace.
+
+Cualquier otro cliente MCP: inicia `hyprmate mcp` como servidor stdio.
+
+## Después de actualizar Hyprland
 
 Un plugin solo sirve para la versión de Hyprland para la que se compiló. Tras una actualización, Hyprland se
 niega a cargar el antiguo y te avisa. A tu sesión no le pasa nada, pero los agentes no pueden trabajar hasta
@@ -108,16 +109,6 @@ que lo recompiles:
 
 Después cierra sesión y vuelve a entrar. Si el nuevo Hyprland ha cambiado algo que usa el plugin, la
 compilación falla hasta que haya una nueva versión de Hyprmate.
-
-## Conectarlo
-
-Claude Code, para todos tus proyectos:
-
-```sh
-claude mcp add --scope user hyprmate -- hyprmate mcp
-```
-
-Cualquier otro cliente MCP: inicia `hyprmate mcp` como servidor stdio.
 
 ## Primeros pasos
 
@@ -139,21 +130,18 @@ navegador que estás usando tú:
 
 ## Tecla de parada
 
-Añade esto a `~/.config/hypr/hyprland.lua`. La tecla detiene a todos los agentes a la vez y suelta
-todo lo que tengan pulsado; si la pulsas otra vez, pueden continuar.
+**Super + Mayús + Escape** detiene a todos los agentes a la vez y suelta todo lo que tengan pulsado; si la
+pulsas otra vez, pueden continuar. La tecla está disponible en cuanto se carga el plugin, también en la
+pantalla de bloqueo.
 
-```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
-```
-
-También existen `hl.plugin.hyprmate.stop()` y `hl.plugin.hyprmate.resume()`, y en la terminal `hyprmate stop` y
-`hyprmate resume`. Los programas que haya iniciado un agente siguen en ejecución.
-
-Hyprland 0.57 ya no lee el antiguo `hyprland.conf`, por eso solo existe la forma en Lua.
+Si tu propia configuración ya usa esta combinación, sigue siendo tuya y Hyprmate te avisa. Elige otra con la
+opción `stop_key`. En la terminal existen `hyprmate stop` y `hyprmate resume`, y para tus propios atajos
+`hl.plugin.hyprmate.stop()`, `resume()` y `toggle()`. Los programas que haya iniciado un agente siguen en
+ejecución.
 
 ## Opciones
 
-Plugin, en `hyprland.lua`, aquí con los valores predeterminados:
+Plugin, en `~/.config/hypr/hyprmate.lua` o `hyprland.lua`, aquí con los valores predeterminados:
 
 ```lua
 if hl.plugin.hyprmate then
@@ -163,6 +151,7 @@ if hl.plugin.hyprmate then
         show_cursor = 1,    -- dibujar los punteros de los agentes
         show_label  = 1,    -- con sus nombres
         cursor_size = 26,
+        stop_key    = "SUPER + SHIFT + Escape", -- "" = sin tecla
     } } })
 end
 ```

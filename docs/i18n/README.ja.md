@@ -55,12 +55,6 @@ cd hyprmate/packaging
 makepkg -si
 ```
 
-次に、Hyprland の設定ファイル `~/.config/hypr/hyprland.lua` に次の行を追加します。プラグインはファイルを保存するとすぐに読み込まれ、以後はログインのたびに読み込まれます。
-
-```lua
-hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
-```
-
 ### hyprpm を使う
 
 ```sh
@@ -71,21 +65,27 @@ hyprpm enable hyprmate
 cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
-`cargo` はプログラムを `~/.cargo/bin` に置きます。このディレクトリが `PATH` に含まれている必要があります。ログインのたびにプラグインを読み込むには、`~/.config/hypr/hyprland.lua` に次の行を追加します。
+`cargo` はプログラムを `~/.cargo/bin` に置きます。このディレクトリが `PATH` に含まれている必要があります。
 
-```lua
-hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
-```
+## セットアップ
 
-### 確認する
+Hyprland 内のターミナルで、コマンドを一つ実行するだけです。
 
 ```sh
-hyprmate doctor
+hyprmate setup
 ```
 
-足りないものと、その解決方法がすべて表示されます。
+実行した内容はすべて表示されます。
 
-### Hyprland を更新したら
+- Hyprland がプラグインを今すぐ、そしてログインのたびに読み込むようになります。そのために、バックアップを取ったうえで `~/.config/hypr/hyprland.lua` に 1 行追加し、隣に作る新しいファイル `hyprmate.lua` を読み込みます。
+- Claude Code に MCP サーバーを登録します。すべてのプロジェクトで使えます。デスクトップアプリに含まれる Claude Code も見つけます。
+- 最後にインストールを確認し、足りないものとその直し方を示します。同じ確認は `hyprmate doctor` でいつでも行えます。
+
+`hyprmate setup --dry-run` は変更内容を表示するだけで、`hyprmate setup --undo` は変更を元に戻します。
+
+その他の MCP クライアントの場合：`hyprmate mcp` を stdio サーバーとして起動します。
+
+## Hyprland を更新したら
 
 プラグインは、ビルド時に対象とした Hyprland のバージョンでしか動きません。更新後の Hyprland は古いプラグインの読み込みを拒否し、その旨を表示します。セッションが壊れることはありませんが、プラグインを再ビルドするまでエージェントは動作できません。
 
@@ -93,16 +93,6 @@ hyprmate doctor
 - hyprpm：`hyprpm update`
 
 その後、いったんログアウトしてログインし直してください。プラグインが使っている部分が新しい Hyprland で変更されていると、Hyprmate の新しいバージョンが出るまでビルドは失敗します。
-
-## 接続する
-
-Claude Code の場合（すべてのプロジェクトで有効）：
-
-```sh
-claude mcp add --scope user hyprmate -- hyprmate mcp
-```
-
-その他の MCP クライアントの場合：`hyprmate mcp` を stdio サーバーとして起動します。
 
 ## 使ってみる
 
@@ -120,19 +110,13 @@ Web を使うときは、エージェントごとに専用のブラウザプロ�
 
 ## 停止キー
 
-`~/.config/hypr/hyprland.lua` に次の行を追加します。このキーを押すと、すべてのエージェントがただちに止まり、押したままのキーやボタンもすべて離されます。もう一度押すと、エージェントは作業を再開できます。
+**Super + Shift + Escape** を押すと、すべてのエージェントがただちに止まり、押したままのキーやボタンもすべて離されます。もう一度押すと、エージェントは作業を再開できます。このキーはプラグインが読み込まれた時点で使え、ロック画面でも有効です。
 
-```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
-```
-
-`hl.plugin.hyprmate.stop()` と `hl.plugin.hyprmate.resume()` もあり、ターミナルでは `hyprmate stop` と `hyprmate resume` が使えます。エージェントが起動したプログラムは動き続けます。
-
-Hyprland 0.57 は従来の `hyprland.conf` を読み込まなくなったため、書き方は Lua 形式だけです。
+この組み合わせを自分の設定ですでに使っている場合は、そちらが優先され、Hyprmate がそのことを知らせます。別のキーは設定 `stop_key` で選べます。ターミナルでは `hyprmate stop` と `hyprmate resume` が使え、自分で割り当てるキーには `hl.plugin.hyprmate.stop()`、`resume()`、`toggle()` が使えます。エージェントが起動したプログラムは動き続けます。
 
 ## 設定
 
-プラグインの設定は `hyprland.lua` に書きます。次の値はデフォルト値です。
+プラグインの設定は `~/.config/hypr/hyprmate.lua` または `hyprland.lua` に書きます。次の値はデフォルト値です。
 
 ```lua
 if hl.plugin.hyprmate then
@@ -142,6 +126,7 @@ if hl.plugin.hyprmate then
         show_cursor = 1,    -- エージェントのポインターを描画する
         show_label  = 1,    -- 名前も表示する
         cursor_size = 26,
+        stop_key    = "SUPER + SHIFT + Escape", -- "" = キーなし
     } } })
 end
 ```

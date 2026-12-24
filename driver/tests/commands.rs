@@ -39,7 +39,7 @@ fn agents_from_outside() {
     }
     let doctor = s.output(&["doctor"]);
     let [version, plugin, wayland] = ["[FAIL] Hyprland version 0.1.0", "[ok]   plugin answers, 0 agent(s)", "[FAIL] cannot connect to Wayland"].map(|t| doctor.contains(t));
-    assert!(version && plugin && wayland, "{doctor}");
+    assert!(version && plugin && wayland && doctor.contains("[ok]   stop key: SUPER + F1 stops"), "{doctor}");
     std::fs::remove_file(&s.socket).unwrap();
     assert!(s.output(&["status"]).contains("hyprmate doctor"));
 }

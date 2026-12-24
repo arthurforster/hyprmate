@@ -24,6 +24,7 @@
 #include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/config/values/types/IntValue.hpp>
+#include <hyprland/src/config/values/types/StringValue.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/ViewHitTester.hpp>
 #include <hyprland/src/desktop/state/ViewState.hpp>
@@ -84,7 +85,8 @@ namespace Hyprmate {
     }
 
     struct SConfig {
-        SP<Config::Values::CIntValue> glideMs, graceMs, showCursor, showLabel, cursorSize;
+        SP<Config::Values::CIntValue>    glideMs, graceMs, showCursor, showLabel, cursorSize;
+        SP<Config::Values::CStringValue> stopKey;
     };
     inline SConfig config;
 }

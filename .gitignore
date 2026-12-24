@@ -4,3 +4,4 @@ __pycache__/
 /packaging/*
 !/packaging/PKGBUILD
 !/packaging/hyprmate.hook
+!/packaging/hyprmate.install

@@ -167,7 +167,7 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
                              A->m_ws ? encode(A->m_ws->addressableName()) : "", M ? encode(M->m_name) : "", num(A->m_pos.x - BOX.x), num(A->m_pos.y - BOX.y),
                              A->m_humanHere ? 1 : 0, A->busy() ? 1 : 0));
         }
-        send(std::format("{} ok stopped={}", id, manager->m_stopped ? 1 : 0));
+        send(std::format("{} ok stopped={} stop_key={} stop_key_state={}", id, manager->m_stopped ? 1 : 0, encode(manager->m_stopKey.key()), manager->m_stopKey.state()));
         return;
     }
     if (cmd == "watch") {

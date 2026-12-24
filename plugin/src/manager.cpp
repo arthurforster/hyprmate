@@ -90,7 +90,10 @@ CManager::CManager() {
     m_listeners.push_back(E.workspace.createdLate.listen([this](PHLWORKSPACEREF) { rescan(); }));
     m_listeners.push_back(E.workspace.renamed.listen([this](PHLWORKSPACEREF) { rescan(); }));
     m_listeners.push_back(E.monitor.layoutChanged.listen([this] { rescan(); }));
-    m_listeners.push_back(E.config.reloaded.listen([this] { rescan(); }));
+    m_listeners.push_back(E.config.reloaded.listen([this] {
+        guarded([this] { m_stopKey.apply(); }); // also after the plugin was loaded, Hyprland reads its configuration then
+        rescan();
+    }));
     m_listeners.push_back(E.render.stage.listen([this](const Event::SRenderStageEvent& e) { render(e); }));
 }
 
@@ -228,7 +231,8 @@ void CManager::stop() {
     }
     for (const auto& C : m_connections)
         C->send("* stopped");
-    HyprlandAPI::addNotification(handle, "hyprmate: all agents stopped", CHyprColor(0xffff7a59), 3000);
+    const bool KEY = std::string_view(m_stopKey.state()) == "active";
+    HyprlandAPI::addNotification(handle, "hyprmate: all agents stopped" + (KEY ? std::format(", {} lets them continue", m_stopKey.key()) : ""), CHyprColor(0xffff7a59), 3000);
 }
 
 void CManager::resume() {
@@ -241,8 +245,15 @@ void CManager::resume() {
     HyprlandAPI::addNotification(handle, "hyprmate: agents may continue", CHyprColor(0xff43d17c), 3000);
 }
 
+void CManager::toggle() {
+    // The user's own bind for the same key, added later than ours, must not undo it at once.
+    if (since(std::exchange(m_lastToggle, Clock::now())) >= 50)
+        m_stopped ? resume() : stop();
+}
+
 std::string CManager::status() const {
     std::string out = std::format("hyprmate {} ({})\n", HYPRMATE_VERSION, m_stopped ? "stopped" : "running");
+    out += std::format("stop key: {} ({})\n", m_stopKey.key(), m_stopKey.state());
     for (const auto* A : agents())
         out += std::format("agent {}: workspace {}{}\n", A->m_name, A->m_ws ? A->m_ws->addressableName() : "-", A->busy() ? ", working" : "");
     return out;

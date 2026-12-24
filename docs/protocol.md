@@ -53,7 +53,7 @@ pixel has; captured frames are in physical pixels (`px_w` x `px_h`).
 | `settle` | `quiet` (ms, default 60), `min` (ms, default 40), `timeout` (ms, default 800) | replies once no surface on the workspace committed for `quiet` ms: `settled` (0/1) `waited` (ms) |
 | `mark` | `x y w h` (size default 60), `text`, `ms` (default 4000, 100 to 60000), `shape` (`box` `circle` `arrow`) | draws a note for the human on screen; not part of captures. Cut to the monitor and 500 bytes of text; at most 32 per workspace and together no larger than four monitors, the oldest go first |
 | `subscribe` *(any)* | `events` = comma list of `dirty,cursor,window` | |
-| `status` *(any)* | | one row per agent: `name color ws monitor x y paused busy`; final `stopped` (0/1) |
+| `status` *(any)* | | one row per agent: `name color ws monitor x y paused busy`; final `stopped` (0/1), `stop_key` (as in the configuration) and `stop_key_state`: `active`, `off`, `taken` (the user's configuration uses it) or `invalid` |
 | `watch` *(any)* | `ws` | read-only: subscribes this connection to `dirty`, `cursor`, `window` and `geometry` events of that workspace; the current `cursor` comes right away. Reply `ws` |
 | `stop` *(any)* | | halts all agents, cancels queued commands, releases buttons |
 | `resume` *(any)* | | |

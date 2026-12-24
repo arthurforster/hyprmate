@@ -8,17 +8,13 @@ using namespace Hyprmate;
 
 static SP<IPC::Socket1::SCommand> ctlCommand;
 
-static void                       toggle() {
-    manager->m_stopped ? manager->resume() : manager->stop();
-}
-
-static std::string control(const std::string& what) {
+static std::string                control(const std::string& what) {
     if (what == "stop")
         manager->stop();
     else if (what == "resume")
         manager->resume();
     else if (what == "toggle")
-        toggle();
+        manager->toggle();
     else if (what != "status" && !what.empty())
         return "usage: hyprctl hyprmate [status|stop|resume|toggle]\n";
     return manager->status();
@@ -45,6 +41,8 @@ static void start() {
     config.cursorSize = makeShared<CIntValue>("plugin:hyprmate:cursor_size", "size of the agents' pointers", 26, Config::Values::SIntValueOptions{.min = 12, .max = 96});
     for (const auto& V : {config.glideMs, config.graceMs, config.showCursor, config.showLabel, config.cursorSize})
         HyprlandAPI::addConfigValueV2(handle, V);
+    config.stopKey = makeShared<Config::Values::CStringValue>("plugin:hyprmate:stop_key", "stops all agents, or lets them continue; empty = no key", "SUPER + SHIFT + Escape");
+    HyprlandAPI::addConfigValueV2(handle, config.stopKey);
 
     ctlCommand = HyprlandAPI::registerHyprCtlCommand(handle, {.name = "hyprmate", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = [](const IPC::Socket1::SRequest& r) {
                                                                   const auto SPACE = r.command.find(' ');
@@ -52,7 +50,7 @@ static void start() {
                                                               }});
     HyprlandAPI::addLuaFunction(handle, "hyprmate", "stop", luaCall<+[] { manager->stop(); }>);
     HyprlandAPI::addLuaFunction(handle, "hyprmate", "resume", luaCall<+[] { manager->resume(); }>);
-    HyprlandAPI::addLuaFunction(handle, "hyprmate", "toggle", luaCall<+[] { toggle(); }>);
+    HyprlandAPI::addLuaFunction(handle, "hyprmate", "toggle", luaCall<+[] { manager->toggle(); }>);
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() {

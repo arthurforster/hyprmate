@@ -10,7 +10,10 @@ Will become 0.1.0, the first version, for Hyprland 0.57.2.
 ### Added
 
 - Hyprland plugin: a pointer, keyboard and clipboard of its own for every agent, bound to one workspace, visible or
-  not, with priority for the user and a stop key
+  not, with priority for the user
+- A stop key, Super + Shift + Escape, that is there without any configuration (option `stop_key`)
+- `hyprmate setup`: loads the plugin at every login and connects Claude Code, also the one inside the desktop app;
+  `--dry-run` shows the changes, `--undo` takes them back
 - `hyprmate mcp`: MCP server with the tools `attach`, `look`, `act`, `launch`, `windows`, `annotate`,
   `detach` and `status`
 - `hyprmate view`, `record` and `shot`: live window, video and picture of a workspace

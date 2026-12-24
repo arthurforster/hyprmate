@@ -65,13 +65,6 @@ cd hyprmate/packaging
 makepkg -si
 ```
 
-Dann kommt diese Zeile in deine Hyprland-Konfiguration, `~/.config/hypr/hyprland.lua`. Das Plugin wird
-geladen, sobald du die Datei speicherst, und danach bei jeder Anmeldung.
-
-```lua
-hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
-```
-
 ### Mit hyprpm
 
 ```sh
@@ -82,22 +75,30 @@ hyprpm enable hyprmate
 cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
-`cargo` legt das Programm in `~/.cargo/bin` ab, dieser Ordner muss in deinem `PATH` stehen. Damit das
-Plugin bei jeder Anmeldung geladen wird, kommt in `~/.config/hypr/hyprland.lua`:
+`cargo` legt das Programm in `~/.cargo/bin` ab, dieser Ordner muss in deinem `PATH` stehen.
 
-```lua
-hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
-```
+## Einrichten
 
-### Prüfen
+Ein einziger Befehl, in einem Terminal in Hyprland:
 
 ```sh
-hyprmate doctor
+hyprmate setup
 ```
 
-Das nennt alles, was fehlt, und wie du es behebst.
+Er zeigt alles, was er tut:
 
-### Nach einem Hyprland-Update
+- Hyprland lädt das Plugin, sofort und bei jeder Anmeldung. Dafür bekommt `~/.config/hypr/hyprland.lua`
+  nach einer Sicherung eine Zeile, die die neue Datei `hyprmate.lua` daneben lädt.
+- Claude Code bekommt den MCP-Server, für alle deine Projekte. Auch das Claude Code in der Desktop-App
+  wird gefunden.
+- Zum Schluss prüft er die Installation und nennt alles, was fehlt, und wie du es behebst. `hyprmate doctor`
+  macht dieselbe Prüfung jederzeit.
+
+`hyprmate setup --dry-run` zeigt die Änderungen nur an, `hyprmate setup --undo` nimmt sie zurück.
+
+Jeder andere MCP-Client: `hyprmate mcp` als stdio-Server starten.
+
+## Nach einem Hyprland-Update
 
 Ein Plugin passt nur zu der Hyprland-Version, für die es gebaut wurde. Nach einem Update lädt Hyprland das
 alte nicht mehr und meldet das. Deiner Sitzung schadet das nicht, aber Agenten können erst wieder
@@ -108,16 +109,6 @@ arbeiten, wenn du es neu gebaut hast:
 
 Danach einmal ab- und wieder anmelden. Hat das neue Hyprland etwas geändert, was das Plugin braucht,
 schlägt der Bau fehl, bis es eine neue Version von Hyprmate gibt.
-
-## Verbinden
-
-Claude Code, für alle deine Projekte:
-
-```sh
-claude mcp add --scope user hyprmate -- hyprmate mcp
-```
-
-Jeder andere MCP-Client: `hyprmate mcp` als stdio-Server starten.
 
 ## Erste Schritte
 
@@ -139,21 +130,18 @@ womöglich in dem Browser, den du gerade benutzt:
 
 ## Stopptaste
 
-Das kommt in `~/.config/hypr/hyprland.lua`. Die Taste hält alle Agenten sofort an und lässt alles los, was
-sie gerade gedrückt halten. Noch einmal gedrückt, dürfen sie weitermachen.
+**Super + Umschalt + Escape** hält alle Agenten sofort an und lässt alles los, was sie gerade gedrückt
+halten. Noch einmal gedrückt, dürfen sie weitermachen. Die Taste ist da, sobald das Plugin geladen ist,
+auch auf dem Sperrbildschirm.
 
-```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
-```
-
-Es gibt auch `hl.plugin.hyprmate.stop()` und `hl.plugin.hyprmate.resume()`, und im Terminal `hyprmate stop`
-und `hyprmate resume`. Programme, die ein Agent gestartet hat, laufen weiter.
-
-Hyprland 0.57 liest die alte `hyprland.conf` nicht mehr, deshalb gibt es nur die Lua-Form.
+Benutzt deine eigene Konfiguration diese Kombination schon, bleibt sie deine, und Hyprmate sagt dir das.
+Eine andere wählst du mit der Einstellung `stop_key`. Im Terminal gibt es `hyprmate stop` und
+`hyprmate resume`, für eigene Tasten `hl.plugin.hyprmate.stop()`, `resume()` und `toggle()`. Programme, die
+ein Agent gestartet hat, laufen weiter.
 
 ## Einstellungen
 
-Plugin, in `hyprland.lua`, hier mit den Vorgabewerten:
+Plugin, in `~/.config/hypr/hyprmate.lua` oder `hyprland.lua`, hier mit den Vorgabewerten:
 
 ```lua
 if hl.plugin.hyprmate then
@@ -163,6 +151,7 @@ if hl.plugin.hyprmate then
         show_cursor = 1,    -- die Zeiger der Agenten zeichnen
         show_label  = 1,    -- mit ihren Namen
         cursor_size = 26,
+        stop_key    = "SUPER + SHIFT + Escape", -- "" = keine Taste
     } } })
 end
 ```

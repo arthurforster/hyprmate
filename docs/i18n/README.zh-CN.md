@@ -55,12 +55,6 @@ cd hyprmate/packaging
 makepkg -si
 ```
 
-然后把下面这一行加入你的 Hyprland 配置文件 `~/.config/hypr/hyprland.lua`。保存文件后插件会立即加载，以后每次登录时也会加载。
-
-```lua
-hl.plugin.load("/usr/lib/hyprmate/hyprmate.so")
-```
-
 ### 使用 hyprpm
 
 ```sh
@@ -71,21 +65,27 @@ hyprpm enable hyprmate
 cargo install --locked --git https://github.com/arthurforster/Hyprmate hyprmate
 ```
 
-`cargo` 会把程序安装到 `~/.cargo/bin`，该目录必须在你的 `PATH` 中。要在每次登录时加载插件，请在 `~/.config/hypr/hyprland.lua` 中加入：
+`cargo` 会把程序安装到 `~/.cargo/bin`，该目录必须在你的 `PATH` 中。
 
-```lua
-hl.on("hyprland.start", function() hl.exec_cmd("hyprpm reload") end)
-```
+## 设置
 
-### 检查
+只需一条命令，在 Hyprland 内的终端中运行：
 
 ```sh
-hyprmate doctor
+hyprmate setup
 ```
 
-它会列出所有缺少的东西以及解决办法。
+它会显示自己所做的一切：
 
-### Hyprland 更新之后
+- Hyprland 会立即加载插件，并在每次登录时加载。为此，它会先备份，再在 `~/.config/hypr/hyprland.lua` 中加入一行，用来加载同目录下的新文件 `hyprmate.lua`。
+- 为 Claude Code 注册 MCP 服务器，对你的所有项目生效。桌面应用内置的 Claude Code 也能找到。
+- 最后检查安装情况，指出缺少什么以及如何解决。随时可以用 `hyprmate doctor` 进行同样的检查。
+
+`hyprmate setup --dry-run` 只显示将要做的更改，`hyprmate setup --undo` 会撤销这些更改。
+
+其他任何 MCP 客户端：将 `hyprmate mcp` 作为 stdio 服务器启动。
+
+## Hyprland 更新之后
 
 插件只适用于构建时所针对的 Hyprland 版本。更新之后，Hyprland 会拒绝加载旧插件并给出提示。你的会话不会受损，但在重新构建插件之前，智能体无法工作：
 
@@ -93,16 +93,6 @@ hyprmate doctor
 - hyprpm：`hyprpm update`
 
 然后注销并重新登录。如果新版 Hyprland 改动了插件所用到的部分，构建会一直失败，直到 Hyprmate 发布新版本。
-
-## 接入
-
-Claude Code，对你的所有项目生效：
-
-```sh
-claude mcp add --scope user hyprmate -- hyprmate mcp
-```
-
-其他任何 MCP 客户端：将 `hyprmate mcp` 作为 stdio 服务器启动。
 
 ## 初次使用
 
@@ -120,19 +110,13 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
 
 ## 停止键
 
-把下面这一行加入 `~/.config/hypr/hyprland.lua`。按下该快捷键会立即停止所有智能体，并松开它们按住的一切；再按一次则允许它们继续。
+**Super + Shift + Escape** 会立即停止所有智能体，并松开它们按住的一切；再按一次则允许它们继续。插件一加载，该快捷键即可使用，在锁屏界面上也有效。
 
-```lua
-hl.bind("SUPER + SHIFT + Escape", function() hl.plugin.hyprmate.toggle() end)
-```
-
-此外还有 `hl.plugin.hyprmate.stop()` 和 `hl.plugin.hyprmate.resume()`，在终端中则可以使用 `hyprmate stop` 和 `hyprmate resume`。智能体已经启动的程序会继续运行。
-
-Hyprland 0.57 不再读取旧的 `hyprland.conf`，因此只有 Lua 写法。
+如果你自己的配置已经使用了这个组合键，它仍归你使用，Hyprmate 会提示你。可以用选项 `stop_key` 换成别的组合键。在终端中可以使用 `hyprmate stop` 和 `hyprmate resume`；自定义快捷键可以使用 `hl.plugin.hyprmate.stop()`、`resume()` 和 `toggle()`。智能体已经启动的程序会继续运行。
 
 ## 选项
 
-插件选项写在 `hyprland.lua` 中，以下为默认值：
+插件选项写在 `~/.config/hypr/hyprmate.lua` 或 `hyprland.lua` 中，以下为默认值：
 
 ```lua
 if hl.plugin.hyprmate then
@@ -142,6 +126,7 @@ if hl.plugin.hyprmate then
         show_cursor = 1,    -- 绘制智能体的指针
         show_label  = 1,    -- 同时显示它们的名称
         cursor_size = 26,
+        stop_key    = "SUPER + SHIFT + Escape", -- "" = 不设快捷键
     } } })
 end
 ```

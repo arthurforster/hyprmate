@@ -3,6 +3,7 @@
 use crate::capture;
 use crate::instance::Instance;
 use crate::plugin::Client;
+use crate::proto::tidy;
 use std::time::Duration;
 
 const PLUGIN_BUILT_FOR: &str = "0.57.2";
@@ -43,15 +44,21 @@ pub fn run() -> bool {
             if r.fields.flag("stopped") {
                 report(false, "agents are stopped", "`hyprmate resume` lets them work again");
             }
+            let key = tidy(r.fields.str("stop_key"), 60);
+            match r.fields.str("stop_key_state") {
+                "active" => report(true, &format!("stop key: {key} stops all agents, or lets them continue"), ""),
+                "off" => println!("[note] there is no stop key, you have switched it off; `hyprmate stop` does the same"),
+                "taken" => println!(
+                    "[note] {key} is used in your Hyprland configuration, so the plugin did not make it its stop key\n       if that line is not for hyprmate, choose another key with plugin:hyprmate:stop_key"
+                ),
+                "invalid" => report(false, &format!("the stop key '{key}' is not valid"), "write plugin:hyprmate:stop_key like \"SUPER + SHIFT + Escape\""),
+                _ => report(false, "the running plugin is older than this program", "log out and in again"),
+            }
         }
         Err(e) if listed => {
             report(false, &format!("the plugin is loaded but does not answer: {e}"), "unload and load the plugin again, and look for 'hyprmate' in `hyprctl rollinglog`")
         }
-        Err(_) => report(
-            false,
-            "the hyprmate plugin is not loaded",
-            "`hyprctl plugin load /path/to/hyprmate.so`, and load it in your Hyprland config so that it is there after the next login",
-        ),
+        Err(_) => report(false, "the hyprmate plugin is not loaded", "`hyprmate setup`"),
     }
 
     match capture::missing_protocols(&instance) {

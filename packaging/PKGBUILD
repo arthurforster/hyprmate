@@ -13,6 +13,9 @@ makedepends=('git' 'rust')
 optdepends=('ffmpeg: hyprmate record')
 provides=("${pkgname%-git}")
 conflicts=("${pkgname%-git}")
+install=hyprmate.install
+# The published main branch. To build your own clone or another branch, add for example
+# #branch=NAME, or use "${pkgname%-git}::git+file:///path/to/clone#branch=NAME".
 source=("${pkgname%-git}::git+$url.git")
 sha256sums=('SKIP')
 

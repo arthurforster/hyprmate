@@ -197,7 +197,7 @@ impl Fake {
                 let stopped = w.stopped as u8;
                 drop(w);
                 peer.write(&rows);
-                return Ok(format!("stopped={stopped}"));
+                return Ok(format!("stopped={stopped} stop_key=SUPER%20+%20F1 stop_key_state=active"));
             }
             "watch" => {
                 // Hyprland takes numbers, "name:..." and "special:..."

@@ -20,6 +20,7 @@ pub mod proto;
 pub mod pump;
 pub mod record;
 mod scale;
+pub mod setup;
 pub mod shm;
 pub mod sprite;
 pub mod tools;

@@ -6,6 +6,8 @@ windows, type, and create a virtual keyboard and mouse. See docs/testing.md.
 """
 
 import base64
+import glob
+import itertools
 import json
 import os
 import random
@@ -554,6 +556,7 @@ def locked(s):
         refused(a, "locked", "key", keys="Return")
         refused(a, "locked", "focus", win=w["addr"])
         refused(a, "locked", "spawn", cmd="foot")
+        toggles(s, "super+shift+esc")
         until(lambda: any(c["class"] == "late" for c in query("clients")), "window behind the lock")
         until(lambda: a.do("info") and any(e.get("what") == "close" for _, e in a.events), "it closes behind the lock")
         assert "secret" not in str(a.events), a.events
@@ -784,11 +787,122 @@ def stop_and_resume(s):
     refused(a, "stopped", "type", text="no")
     ctl("hyprmate", "resume")
     a.do("key", keys="Return")
-    ctl("eval", 'hl.bind("SUPER + F12", function() hl.plugin.hyprmate.toggle() end)')
-    for state in ("stopped", "running"):
-        s.human.key("super+f12")
-        until(lambda want=state: want in ctl("hyprmate", "status"), f"{state} after the key")
-    a.do("key", keys="Return")
+
+
+class Configuration:
+    """The file that the running Hyprland reads, with changes that are taken back."""
+
+    def __init__(self):
+        with open(f"/proc/{hyprland_pid()}/cmdline", encoding="utf-8") as f:
+            args = f.read().split("\0")
+        self.path = next((v for a, v in itertools.pairwise(args) if a in ("-c", "--config")), "")
+        if not os.access(self.path, os.W_OK):
+            raise unittest.SkipTest("only if Hyprland was started with --config and a file that can be changed")
+        with open(self.path, encoding="utf-8") as f:
+            self.text = f.read()
+
+    def __enter__(self):
+        return self
+
+    def add(self, line):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write(f"{self.text}\n{line}\n")
+        ctl("reload")
+
+    def __exit__(self, *_):
+        self.add("")
+
+
+def stop_key(state, key="SUPER + SHIFT + Escape"):
+    until(lambda: f"stop key: {key} ({state})" in ctl("hyprmate", "status"), f"stop key {key} is {state}")
+
+
+def toggles(s, combo):
+    for state in ("(stopped)", "(running)"):
+        s.human.key(combo)
+        until(lambda want=state: want in ctl("hyprmate", "status"), f"{state} after {combo}")
+        time.sleep(0.1)  # a second press within 50 ms does not count
+
+
+@test
+def stop_key_is_there(s):
+    """Without any configuration, after reloads, and never against the user's own configuration."""
+    options = "if hl.plugin.hyprmate then hl.config({{ plugin = {{ hyprmate = {{ stop_key = {} }} }} }}) end".format
+    own = 'hl.bind("SUPER + SHIFT + Escape", function() {} end)'.format
+    with Configuration() as c:
+        c.add("")
+        stop_key("active")
+        toggles(s, "super+shift+esc")
+        ctl("eval", 'hl.dispatch(hl.dsp.submap("other"))')
+        toggles(s, "super+shift+esc")
+        ctl("eval", 'hl.dispatch(hl.dsp.submap("reset"))')
+        c.add("this is not Lua")
+        stop_key("active")
+        toggles(s, "super+shift+esc")
+        equal(ctl("binds").count("hyprmate: stop"), 1, "binds")
+
+        c.add(options('"SUPER + F12"'))
+        stop_key("active", "SUPER + F12")
+        toggles(s, "super+f12")
+        c.add(options('""'))
+        stop_key("off", "")
+        c.add(options('"SUPER + + F12"'))
+        stop_key("invalid", "SUPER + + F12")
+        c.add(options('"SUPER + NoSuchKey"'))
+        stop_key("invalid", "SUPER + NoSuchKey")
+
+        # The user's own bind wins, in whatever order it is written.
+        c.add('hl.bind("SHIFT + SUPER + escape", function() hl.plugin.hyprmate.stop() end)')
+        stop_key("taken")
+        s.human.key("super+shift+esc")
+        until(lambda: "(stopped)" in ctl("hyprmate", "status"), "the user's own bind")
+        ctl("hyprmate", "resume")
+        # The bind that the README used to recommend, once in the file and once added later: pressed once, toggled once.
+        c.add(own("hl.plugin.hyprmate.toggle()"))
+        stop_key("taken")
+        toggles(s, "super+shift+esc")
+        c.add("")
+        stop_key("active")
+        ctl("eval", own("hl.plugin.hyprmate.toggle()"))
+        toggles(s, "super+shift+esc")
+    stop_key("active")
+
+
+@test
+def setup_command(s):
+    """`hyprmate setup` on a running Hyprland, and back."""
+    run, path = hyprmate(), os.environ.get("HYPRMATE_PLUGIN")
+    if not path:
+        raise unittest.SkipTest("HYPRMATE_PLUGIN is not set")
+    with Configuration() as c:
+        os.mkdir(f"{s.dir}/bin")
+        with open(f"{s.dir}/bin/claude", "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\necho "$*" >> {s.dir}/calls\n')
+        os.chmod(f"{s.dir}/bin/claude", 0o755)
+        env = os.environ | {"HOME": s.dir, "PATH": f"{s.dir}/bin:{os.environ['PATH']}"}
+
+        def setup(*args):
+            r = subprocess.run([run, "setup", "--config", c.path, *args], env=env, capture_output=True, text=True, check=False)
+            return r.stdout + r.stderr
+
+        plugin("unload", path)
+        try:
+            out = setup("--plugin", path)
+            assert "[ok]   plugin answers" in out and "[ok]   stop key: SUPER + SHIFT + Escape" in out, out
+            equal(ctl("configerrors").strip(), "", "errors of the configuration")
+            s.agent("one", 2)
+            assert "nothing to change" in setup("--plugin", path)
+            out = setup("--undo")
+            until(lambda: "hyprmate" not in ctl("plugin", "list"), "plugin unloaded")
+            with open(c.path, encoding="utf-8") as f:
+                equal(f.read(), c.text, "configuration")
+            with open(f"{s.dir}/calls", encoding="utf-8") as f:
+                equal([line.split()[:2] for line in f], [["mcp", "add"], ["mcp", "add"], ["mcp", "remove"]], "calls of claude")
+        finally:
+            for left in glob.glob(f"{glob.escape(c.path)}.backup-*") + glob.glob(f"{glob.escape(os.path.dirname(c.path))}/hyprmate.lua"):
+                os.remove(left)
+            s.agents.clear()
+            plugin("load", path)
 
 
 @test
