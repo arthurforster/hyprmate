@@ -19,6 +19,7 @@ Hyprmate は、実行中の [Hyprland](https://hypr.land) セッションの中�
 - 人を優先（エージェントのワークスペースをあなたが使うと、終わるまでエージェントは待ちます）
 - 画面上の注目してほしい場所を、枠、円、矢印で示す
 - キー 1 つですべてのエージェントを停止
+- エージェントが作業中であることと、それぞれの作業場所をバーに表示し、そこから停止したり様子を見たりできます
 - ワークスペースをウィンドウにリアルタイム表示（`hyprmate view`）、録画（`hyprmate record`）、画像として保存（`hyprmate shot`）
 
 Hyprmate は、Hyprland プラグインと `hyprmate` というプログラムの 2 つでできています。`hyprmate` は [MCP](https://modelcontextprotocol.io) サーバーで、Claude Code をはじめ、どの MCP クライアントからでも使えます。
@@ -113,6 +114,21 @@ Web を使うときは、エージェントごとに専用のブラウザプロ�
 **Super + Shift + Escape** を押すと、すべてのエージェントがただちに止まり、押したままのキーやボタンもすべて離されます。もう一度押すと、エージェントは作業を再開できます。このキーはプラグインが読み込まれた時点で使え、ロック画面でも有効です。
 
 この組み合わせを自分の設定ですでに使っている場合は、そちらが優先され、Hyprmate がそのことを知らせます。別のキーは設定 `stop_key` で選べます。ターミナルでは `hyprmate stop` と `hyprmate resume` が使え、自分で割り当てるキーには `hl.plugin.hyprmate.stop()`、`resume()`、`toggle()` が使えます。エージェントが起動したプログラムは動き続けます。
+
+## バーのアイコン
+
+エージェントが接続している間、バーのトレイにそのエージェントの色の小さなポインターが表示されます。エージェントが停止しているときは、赤い停止マークに変わります。クリックするとすべてのエージェントを停止、または再開できます。メニューには誰がどのワークスペースで作業しているかが表示され、ライブ表示も開けます。設定は不要です。`hyprmate mcp` が自分でアイコンを表示し、エージェントがいなくなると消えます。StatusNotifierItem に対応したトレイがあるバーなら表示でき、たとえば Waybar や Noctalia があります。`hyprmate mcp --no-tray` を使うと表示しません。
+
+トレイのないバーや自作の表示には、`hyprmate status --watch --json` が使えます。変化があるたびに 1 行を出力し、形式は Waybar のカスタムモジュールと同じです。
+
+```json
+"custom/hyprmate": {
+    "exec": "hyprmate status --watch --json",
+    "return-type": "json",
+    "format": "agents: {text}",
+    "on-click": "hyprctl hyprmate toggle"
+}
+```
 
 ## 設定
 

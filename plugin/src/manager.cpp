@@ -245,6 +245,13 @@ void CManager::resume() {
     HyprlandAPI::addNotification(handle, "hyprmate: agents may continue", CHyprColor(0xff43d17c), 3000);
 }
 
+void CManager::agentsChanged() {
+    for (const auto& C : m_connections) {
+        if (C->m_events.contains("agents"))
+            C->send("* agents");
+    }
+}
+
 void CManager::toggle() {
     // The user's own bind for the same key, added later than ours, must not undo it at once.
     if (since(std::exchange(m_lastToggle, Clock::now())) >= 50)
@@ -457,6 +464,7 @@ void CManager::tick() {
             if (*GEO != A->m_lastGeometry) {
                 A->m_lastGeometry = *GEO;
                 emit(A->m_ws, "geometry", *GEO);
+                agentsChanged();
             }
         }
         A->repairPointer();
@@ -467,6 +475,7 @@ void CManager::tick() {
             else {
                 A->m_humanHere = false;
                 emit(A->m_ws, "user", " active=0");
+                agentsChanged();
             }
         }
     }

@@ -34,6 +34,7 @@ namespace Hyprmate {
         // event for everybody interested in this workspace
         void              emit(const PHLWORKSPACE& ws, const std::string& event, const std::string& payload);
         void              emitWindow(const PHLWINDOW& w, const char* what);
+        void              agentsChanged(); // something that the reply to `status` shows, except pointers and `busy`
         void              dirty(const PHLWORKSPACE& ws);
         void              wakeTick(int ms = 0);
         void              startFrames();

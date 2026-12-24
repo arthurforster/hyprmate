@@ -25,6 +25,8 @@ AMD-Grafik getestet ([Bericht](../reports/hardware-radeon-780m-rx7600m.md)). Wei
 - Dir Vorrang lassen: Benutzt du selbst den Workspace eines Agenten, wartet er, bis du fertig bist
 - Dir etwas mit Rahmen, Kreis oder Pfeil auf dem Bildschirm zeigen
 - Alle Agenten mit einer Taste anhalten
+- In deiner Leiste zeigen, dass Agenten arbeiten und wer wo arbeitet; von dort aus kannst du sie stoppen
+  oder ihnen zuschauen
 - Einen Workspace live in einem Fenster zeigen (`hyprmate view`), aufnehmen (`hyprmate record`) oder als
   Bild speichern (`hyprmate shot`)
 
@@ -138,6 +140,27 @@ Benutzt deine eigene Konfiguration diese Kombination schon, bleibt sie deine, un
 Eine andere wählst du mit der Einstellung `stop_key`. Im Terminal gibt es `hyprmate stop` und
 `hyprmate resume`, für eigene Tasten `hl.plugin.hyprmate.stop()`, `resume()` und `toggle()`. Programme, die
 ein Agent gestartet hat, laufen weiter.
+
+## Symbol in der Leiste
+
+Solange ein Agent verbunden ist, erscheint im Infobereich deiner Leiste ein kleiner Mauszeiger in seiner
+Farbe. Sind die Agenten gestoppt, wird daraus ein rotes Stoppschild. Ein Klick stoppt alle Agenten oder
+lässt sie weiterarbeiten, das Menü zeigt, wer auf welchem Workspace arbeitet, und öffnet die Live-Ansicht.
+Einzurichten ist nichts: `hyprmate mcp` zeigt das Symbol selbst an, und ohne Agenten verschwindet es. Jede
+Leiste mit einem Infobereich für StatusNotifierItem kann es anzeigen, zum Beispiel Waybar und Noctalia.
+`hyprmate mcp --no-tray` lässt es weg.
+
+Für Leisten ohne Infobereich oder eine eigene Anzeige gibt `hyprmate status --watch --json` bei jeder
+Änderung eine Zeile aus, im Format eines eigenen Waybar-Moduls:
+
+```json
+"custom/hyprmate": {
+    "exec": "hyprmate status --watch --json",
+    "return-type": "json",
+    "format": "agents: {text}",
+    "on-click": "hyprctl hyprmate toggle"
+}
+```
 
 ## Einstellungen
 

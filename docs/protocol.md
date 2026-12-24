@@ -52,7 +52,7 @@ pixel has; captured frames are in physical pixels (`px_w` x `px_h`).
 | `close` | `win` | asks the window to close |
 | `settle` | `quiet` (ms, default 60), `min` (ms, default 40), `timeout` (ms, default 800) | replies once no surface on the workspace committed for `quiet` ms: `settled` (0/1) `waited` (ms) |
 | `mark` | `x y w h` (size default 60), `text`, `ms` (default 4000, 100 to 60000), `shape` (`box` `circle` `arrow`) | draws a note for the human on screen; not part of captures. Cut to the monitor and 500 bytes of text; at most 32 per workspace and together no larger than four monitors, the oldest go first |
-| `subscribe` *(any)* | `events` = comma list of `dirty,cursor,window` | |
+| `subscribe` *(any)* | `events` = comma list of `dirty,cursor,window,agents` | |
 | `status` *(any)* | | one row per agent: `name color ws monitor x y paused busy`; final `stopped` (0/1), `stop_key` (as in the configuration) and `stop_key_state`: `active`, `off`, `taken` (the user's configuration uses it) or `invalid` |
 | `watch` *(any)* | `ws` | read-only: subscribes this connection to `dirty`, `cursor`, `window` and `geometry` events of that workspace; the current `cursor` comes right away. Reply `ws` |
 | `stop` *(any)* | | halts all agents, cancels queued commands, releases buttons |
@@ -84,4 +84,5 @@ connection, the others only after `subscribe` or `watch`.
 | `window` | `what` (`open` `close`), `addr class title` (no title while the session is locked) |
 | `user` | `active` (0/1): the human started / stopped using this workspace |
 | `stopped` / `resumed` | |
+| `agents` | an agent came or went, changed its workspace, or began or ended to wait for the human: ask for `status` again |
 | `geometry` | same values as the `claim` reply, when monitor, size, scale or visibility changed |

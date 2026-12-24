@@ -1253,8 +1253,8 @@ def second_copy(s):
 class Mcp:
     """`hyprmate mcp` with a client that does what Claude Code does."""
 
-    def __init__(self, program):
-        self.proc = subprocess.Popen([program, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    def __init__(self, program, **env):
+        self.proc = subprocess.Popen([program, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=os.environ | env)
         self.last = 0
         info = self.request("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "robot", "version": "1"})
         equal(info["serverInfo"]["name"], "hyprmate", "server")
@@ -1392,6 +1392,59 @@ def viewer(s):
             check=True,
         )
         assert Picture(frame.stdout).share(green) > 0.8, "colours of the video"
+
+
+@test
+def symbol(s):
+    """The symbol in a real bar: it comes and goes with the agents, a click on it stops them, and its menu shows them."""
+    need("waybar", "dbus-daemon", "busctl")
+    bus = f"unix:path={s.dir}/bus"
+    s.run("dbus-daemon", "--session", "--nofork", "--nopidfile", "--address", bus)
+    until(lambda: os.path.exists(f"{s.dir}/bus"), "the session bus")
+    with open(f"{s.dir}/bar.json", "w", encoding="utf-8") as f:
+        json.dump({"layer": "top", "height": 40, "modules-right": ["tray"], "tray": {"icon-size": 32}}, f)
+    with open(f"{s.dir}/bar.css", "w", encoding="utf-8") as f:
+        f.write("* { margin: 0; padding: 0; }")
+    s.run("env", f"DBUS_SESSION_BUS_ADDRESS={bus}", "waybar", "-c", f"{s.dir}/bar.json", "-s", f"{s.dir}/bar.css")
+
+    def busctl(*args):
+        o = subprocess.run(["busctl", "--address", bus, "--json=short", *args], capture_output=True, text=True, check=False)
+        return json.loads(o.stdout or "null")
+
+    def named(name):
+        return next((n["name"] for n in busctl("list", "--acquired") or [] if n["name"].startswith(f"org.kde.{name}")), None)
+
+    def menu(item):
+        entries = busctl("call", item, "/MenuBar", "com.canonical.dbusmenu", "GetLayout", "iias", "0", "9", "0")["data"][1][2]
+        return {e["data"][1]["label"]["data"]: e["data"][0] for e in entries if "label" in e["data"][1]}
+
+    until(lambda: named("StatusNotifierWatcher"), "the bar", 15)
+    client = Mcp(hyprmate(), DBUS_SESSION_BUS_ADDRESS=bus)
+    assert not named("StatusNotifierItem"), "no symbol without an agent"
+    client.tool("attach", workspace="2")
+    item = until(lambda: named("StatusNotifierItem"), "the symbol")
+    equal(list(menu(item)), ["Watch claude on workspace 2", "Stop all agents"], "menu")
+
+    m = query("monitors")[0]
+    x, y = 1 - 16 * m["scale"] / m["width"], 20 * m["scale"] / m["height"]
+    time.sleep(0.5 * SLOW)  # the bar draws it
+    for state in ("(stopped)", "(running)"):
+        s.human.click(x, y)
+        until(lambda state=state: state in ctl("hyprmate", "status"), f"a click on the symbol: {state}")
+
+    # The menu follows what happens in Hyprland.
+    other = s.agent("other_one", 3)
+    until(lambda: "Watch other__one on workspace 3" in menu(item), "a second agent")
+    other.do("claim", ws=4)
+    until(lambda: "Watch other__one on workspace 4" in menu(item), "another workspace")
+    other.close()
+    until(lambda: len(menu(item)) == 2, "one agent less")
+
+    entry = str(menu(item)["Watch claude on workspace 2"])
+    busctl("call", item, "/MenuBar", "com.canonical.dbusmenu", "Event", "isvu", entry, "clicked", "i", "0", "0")
+    until(lambda: any(c["class"] == "hyprmate" for c in query("clients")), "the live view", 10)
+    client.close()
+    until(lambda: not named("StatusNotifierItem"), "no symbol without an agent")
 
 
 class HyprlandLog:

@@ -157,6 +157,7 @@ void CConnection::command(uint64_t id, const std::string& cmd, Args args) {
         }
         m_agent = std::make_unique<CAgent>(this, name, CHyprColor(0xff000000ull | rgb));
         send(std::format("{} ok proto=1 version={} name={} color={:06x} stopped={}", id, HYPRMATE_VERSION, encode(name), rgb, manager->m_stopped ? 1 : 0));
+        manager->agentsChanged();
         return;
     }
     if (cmd == "status") {

@@ -26,6 +26,8 @@ computador com gráficos AMD ([relatório](../reports/hardware-radeon-780m-rx760
 - Dar a vez a você: se você mesmo usar o workspace de um agente, o agente espera até você terminar
 - Mostrar algo a você na tela com um retângulo, um círculo ou uma seta
 - Parar todos os agentes com uma única tecla
+- Mostrar na sua barra que há agentes trabalhando e onde cada um trabalha, e permitir que você os pare ou
+  acompanhe a partir dali
 - Mostrar um workspace ao vivo em uma janela (`hyprmate view`), gravá-lo (`hyprmate record`) ou salvar uma
   captura (`hyprmate shot`)
 
@@ -139,6 +141,27 @@ Se a sua própria configuração já usa essa combinação, ela continua sendo s
 outra com a opção `stop_key`. No terminal existem `hyprmate stop` e `hyprmate resume` e, para os seus
 próprios atalhos, `hl.plugin.hyprmate.stop()`, `resume()` e `toggle()`. Os programas que um agente iniciou
 continuam rodando.
+
+## Ícone na barra
+
+Enquanto houver um agente conectado, um pequeno ponteiro na cor dele aparece na bandeja da sua barra. Quando
+os agentes estão parados, ele vira uma placa de pare vermelha. Um clique para todos os agentes ou permite
+que continuem; o menu mostra quem trabalha em qual workspace e abre a visualização ao vivo. Não há
+nada para configurar: o próprio `hyprmate mcp` mostra o ícone e, sem agentes, ele desaparece. Qualquer barra
+com bandeja para StatusNotifierItem pode mostrá-lo, por exemplo Waybar e Noctalia.
+`hyprmate mcp --no-tray` o omite.
+
+Para uma barra sem bandeja ou um indicador próprio, `hyprmate status --watch --json` escreve uma linha a
+cada mudança, no formato de um módulo personalizado do Waybar:
+
+```json
+"custom/hyprmate": {
+    "exec": "hyprmate status --watch --json",
+    "return-type": "json",
+    "format": "agents: {text}",
+    "on-click": "hyprctl hyprmate toggle"
+}
+```
 
 ## Opções
 

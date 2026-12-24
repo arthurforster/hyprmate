@@ -5,10 +5,12 @@
 //! * [`picture`] crop, scale, encode
 //! * [`mcp`]     the MCP server that agents talk to
 //! * [`view`], [`record`] live window and video file for the human
+//! * [`tray`], [`status`] symbol in the bar, and the same as text
 
 pub mod agent;
 pub mod capture;
 pub mod cli;
+pub mod dbus;
 pub mod doctor;
 pub mod instance;
 mod jpeg;
@@ -23,7 +25,9 @@ mod scale;
 pub mod setup;
 pub mod shm;
 pub mod sprite;
+pub mod status;
 pub mod tools;
+pub mod tray;
 pub mod view;
 
 /// Numbers for randomised tests, the same ones in every run.

@@ -23,6 +23,7 @@ others are welcome.
 - Give way: if you use an agent's workspace yourself, the agent waits until you are done
 - Point something out to you with a box, circle or arrow on the screen
 - Stop all agents with one key
+- Show in your bar that agents are at work, who works where, and let you stop or watch them from there
 - Show a workspace live in a window (`hyprmate view`), record it (`hyprmate record`) or save a picture
   (`hyprmate shot`)
 
@@ -133,6 +134,26 @@ If your own configuration already uses this combination, it stays yours and Hypr
 another one with the option `stop_key`. In a terminal there are `hyprmate stop` and `hyprmate resume`, for
 binds of your own `hl.plugin.hyprmate.stop()`, `resume()` and `toggle()`. Programs that an agent has
 started keep running.
+
+## Symbol in the bar
+
+As long as an agent is connected, a small pointer in its colour appears in the tray of your bar. It turns
+into a red stop sign while the agents are stopped. A click stops all agents or lets them continue, the menu
+shows who works on which workspace and opens the live view. There is nothing to set up: `hyprmate mcp`
+shows the symbol itself, and without agents it is gone. Every bar with a tray for StatusNotifierItem can
+show it, for example Waybar and Noctalia. `hyprmate mcp --no-tray` leaves it out.
+
+For a bar without a tray, or a display of your own, `hyprmate status --watch --json` prints one line at
+every change, in the format of a custom module of Waybar:
+
+```json
+"custom/hyprmate": {
+    "exec": "hyprmate status --watch --json",
+    "return-type": "json",
+    "format": "agents: {text}",
+    "on-click": "hyprctl hyprmate toggle"
+}
+```
 
 ## Options
 

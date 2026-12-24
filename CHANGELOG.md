@@ -17,4 +17,6 @@ Will become 0.1.0, the first version, for Hyprland 0.57.2.
 - `hyprmate mcp`: MCP server with the tools `attach`, `look`, `act`, `launch`, `windows`, `annotate`,
   `detach` and `status`
 - `hyprmate view`, `record` and `shot`: live window, video and picture of a workspace
-- `hyprmate status`, `stop`, `resume` and `doctor`
+- A symbol in the tray of the bar while agents are connected: a click stops them or lets them continue, the menu
+  shows who works where and opens the live view
+- `hyprmate status`, `stop`, `resume` and `doctor`; `hyprmate status --watch --json` for bars

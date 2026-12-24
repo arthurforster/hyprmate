@@ -31,6 +31,7 @@ impl Setup {
     pub fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_hyprmate"));
         c.args(args).env("XDG_RUNTIME_DIR", &self.runtime).env_remove("HYPRLAND_INSTANCE_SIGNATURE").env("HYPRMATE_SYNTHETIC", "2560x1440");
+        c.env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", self.runtime.join("bus").display())); // never the real one
         c.env("HYPRMATE_SYNTHETIC_ERROR", self.runtime.join("error"));
         c
     }

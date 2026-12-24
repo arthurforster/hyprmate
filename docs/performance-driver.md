@@ -32,6 +32,13 @@ The gain comes from an own scaler and JPEG encoder (`scale.rs`, `jpeg.rs`, about
 bands of 64 rows and take a short way for areas of one colour. Quality against the encoder of Pillow at the
 same setting: equal within 0.1 dB, files of equal size or slightly smaller (six cases).
 
+## The symbol in the bar
+
+It speaks D-Bus itself (`dbus.rs`, about 450 lines without tests). The usual library, zbus, was tried first: it
+adds about 80 packages and 2.3 MB, more than the whole program had. The own code adds 0.1 MB. Its one
+thread starts with the first agent and sleeps until something changes or the bar asks. While no agent is
+connected, there is no connection to D-Bus.
+
 ## Five profilers
 
 | Tool | What | Before | Now |

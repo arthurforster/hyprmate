@@ -5,6 +5,7 @@ use crate::instance::Instance;
 use crate::picture::{self, Crop, EncodeOptions, Encoded, Rect, Scaler};
 use crate::plugin::{self, Client, Reply, Ticket};
 use crate::proto::{Fields, coord, tidy};
+use crate::tray;
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -22,11 +23,13 @@ pub struct Config {
     pub max_edge: u32,
     pub quality: u8,
     pub mode: Mode,
+    /// Show the symbol in the bar while an agent is connected.
+    pub tray: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { max_edge: 1568, quality: 80, mode: Mode::Windows }
+        Config { max_edge: 1568, quality: 80, mode: Mode::Windows, tray: false }
     }
 }
 
@@ -283,6 +286,9 @@ impl Agent {
         self.shared.update(|s| _ = s.stopped.get_or_insert(hello.flag("stopped")));
         let client = Arc::new(client);
         *self.shared.client.lock().unwrap() = Some(client.clone());
+        if self.config.tray {
+            tray::show(instance);
+        }
         if let Some(old) = self.claim.take() {
             self.take_workspace(&client, &old.ws)?;
         }

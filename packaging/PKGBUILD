@@ -10,6 +10,7 @@ license=('MIT AND BSD-3-Clause')
 # purpose: it would block every system update that contains Hyprland. hyprmate.hook reminds instead.
 depends=('hyprland' 'pango' 'cairo' 'libxkbcommon' 'libxcb' 'glib2' 'glibc' 'libgcc' 'libstdc++')
 makedepends=('git' 'rust')
+checkdepends=('dbus')
 optdepends=('ffmpeg: hyprmate record')
 provides=("${pkgname%-git}")
 conflicts=("${pkgname%-git}")

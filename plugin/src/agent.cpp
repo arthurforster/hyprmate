@@ -174,6 +174,7 @@ void CAgent::release() {
     m_humanUntil = {};
     m_ws.reset();
     m_lastGeometry.clear();
+    manager->agentsChanged();
 }
 
 // ---------------------------------------------------------------- state
@@ -252,6 +253,7 @@ void CAgent::onHumanActivity() {
     if (!m_humanHere) {
         m_humanHere = true;
         manager->emit(m_ws, "user", " active=1");
+        manager->agentsChanged();
         manager->wakeTick();
     }
 }
@@ -274,6 +276,7 @@ Task CAgent::humanClear() {
     if (m_humanHere) {
         m_humanHere = false;
         manager->emit(m_ws, "user", " active=0");
+        manager->agentsChanged();
     }
 }
 
@@ -343,6 +346,7 @@ void CAgent::doClaim(const Args& a) {
         }
         manager->rescan();
         manager->startFrames();
+        manager->agentsChanged();
     }
     m_lastGeometry = requireGeometry();
     m_result       = m_lastGeometry;

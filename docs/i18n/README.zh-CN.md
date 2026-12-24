@@ -19,6 +19,7 @@ Hyprmate 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会
 - 主动让位：如果你自己使用了某个智能体的工作区，它会等你用完再继续
 - 在屏幕上用方框、圆圈或箭头为你指出内容
 - 一键停止所有智能体
+- 在你的状态栏中显示有智能体正在工作、各自在哪个工作区，并可直接在那里停止或观看它们
 - 在窗口中实时显示某个工作区（`hyprmate view`）、录制它（`hyprmate record`）或保存截图（`hyprmate shot`）
 
 它由一个 Hyprland 插件和一个程序 `hyprmate` 组成。后者是一个 [MCP](https://modelcontextprotocol.io) 服务器，可用于 Claude Code 和其他任何 MCP 客户端。
@@ -113,6 +114,21 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
 **Super + Shift + Escape** 会立即停止所有智能体，并松开它们按住的一切；再按一次则允许它们继续。插件一加载，该快捷键即可使用，在锁屏界面上也有效。
 
 如果你自己的配置已经使用了这个组合键，它仍归你使用，Hyprmate 会提示你。可以用选项 `stop_key` 换成别的组合键。在终端中可以使用 `hyprmate stop` 和 `hyprmate resume`；自定义快捷键可以使用 `hl.plugin.hyprmate.stop()`、`resume()` 和 `toggle()`。智能体已经启动的程序会继续运行。
+
+## 状态栏图标
+
+只要有智能体处于连接状态，状态栏的托盘中就会出现一个与它颜色相同的小指针。智能体被停止时，它会变成红色的停止标志。单击图标可以停止所有智能体，或让它们继续；菜单会显示谁在哪个工作区工作，并可打开实时画面。无需任何设置：`hyprmate mcp` 会自己显示图标，没有智能体时图标就会消失。任何带有 StatusNotifierItem 托盘的状态栏都可以显示它，例如 Waybar 和 Noctalia。使用 `hyprmate mcp --no-tray` 可以不显示图标。
+
+对于没有托盘的状态栏，或者你自己的显示组件，`hyprmate status --watch --json` 会在每次变化时输出一行，格式与 Waybar 的自定义模块一致：
+
+```json
+"custom/hyprmate": {
+    "exec": "hyprmate status --watch --json",
+    "return-type": "json",
+    "format": "agents: {text}",
+    "on-click": "hyprctl hyprmate toggle"
+}
+```
 
 ## 选项
 

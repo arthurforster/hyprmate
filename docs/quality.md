@@ -73,7 +73,9 @@ on working on workspace 1, without a jump of the pointer, a lost focus or a stut
 - **Several real monitors**, high refresh rates on more than one, HDR, graphics cards other than AMD. Monitors
   with different scales and a turned one are tested, but simulated. [hardware.md](hardware.md) has a script for
   real ones; reports are welcome.
-- Installation with **hyprpm**. The package and the plain build are tested.
+- Installation with **hyprpm** from GitHub. It was tested with a copy of the repository on the same computer:
+  hyprpm built the plugin, loaded it into Hyprland, and it passed three end-to-end tests.
+- The symbol in **bars other than Waybar and Quickshell**. Noctalia is made with Quickshell, but was not tried itself.
 - **Input methods** (fcitx, ibus), touch screens and tablets together with an agent.
 - A real **Claude Code** as the MCP client only had that one task so far. The tests speak the same protocol to
   `hyprmate mcp`.

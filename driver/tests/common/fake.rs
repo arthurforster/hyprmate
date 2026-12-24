@@ -97,6 +97,13 @@ impl Fake {
         self.world.lock().unwrap().locked = on;
     }
 
+    fn agents_changed(&self) {
+        let peers = self.world.lock().unwrap().peers.clone();
+        for p in peers.iter().filter(|p| p.events.lock().unwrap().split(',').any(|e| e == "agents")) {
+            p.write("* agents\n");
+        }
+    }
+
     /// Closes all connections, like a plugin reload.
     #[allow(dead_code)]
     pub fn drop_connections(&self) {
@@ -156,6 +163,7 @@ impl Fake {
             }
         }
         self.world.lock().unwrap().peers.retain(|p| !Arc::ptr_eq(p, &peer));
+        self.agents_changed();
         peer.queue.lock().unwrap().push_back((String::new(), "quit".into(), Fields::default()));
         peer.ready.notify_all();
     }
@@ -172,6 +180,9 @@ impl Fake {
                 Ok(s) => format!("{id} ok {s}\n"),
                 Err((code, msg)) => format!("{id} err code={code} msg={}\n", encode(msg)),
             });
+            if ["hello", "claim", "release"].contains(&command.as_str()) {
+                self.agents_changed();
+            }
         }
     }
 

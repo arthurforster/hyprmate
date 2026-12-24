@@ -60,6 +60,30 @@ pub fn draw(buf: &mut [u8], width: usize, height: usize, x: f64, y: f64, size: f
     }
 }
 
+/// Mixes white and a colour, for a pixel of a symbol: A, R, G, B.
+fn argb(color: [u8; 3], share: f32, alpha: f32) -> [u8; 4] {
+    let mix = |c: u8| (255.0 + (f32::from(c) - 255.0) * share).round() as u8;
+    [(alpha * 255.0).round() as u8, mix(color[0]), mix(color[1]), mix(color[2])]
+}
+
+/// The symbol in the bar, square: the pointer in this colour, or without one a red stop sign.
+pub fn symbol(size: usize, pointer: Option<[u8; 3]>) -> Vec<u8> {
+    let scale = size as f32 / 24.0;
+    let cover = |d: f32| (0.5 - d * scale).clamp(0.0, 1.0);
+    let pixel = |i: usize| {
+        let at = |n: usize| (n as f32 + 0.5) / scale;
+        let (x, y) = (at(i % size), at(i / size));
+        if let Some(color) = pointer {
+            let d = distance(&ARROW, (x - 5.5, y - 2.5));
+            return argb(color, cover(d), cover(d - 1.6));
+        }
+        let (dx, dy) = (x - 12.0, y - 12.0);
+        let circle = (dx * dx + dy * dy).sqrt() - 11.0;
+        argb([0xe0, 0x1b, 0x24], 1.0 - cover(dx.abs().max(dy.abs()) - 4.0), cover(circle))
+    };
+    (0..size * size).flat_map(pixel).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,6 +99,16 @@ mod tests {
         assert_eq!(at(55, 55), [0; 4]);
         for (x, y) in [(-5.0, -5.0), (59.0, 59.0), (500.0, 500.0), (-500.0, 10.0)] {
             draw(&mut buf, 60, 60, x, y, 2.0, &cursor);
+        }
+    }
+
+    #[test]
+    fn symbols() {
+        for size in [16, 24, 48] {
+            let (pointer, stop) = (symbol(size, Some([1, 2, 3])), symbol(size, None));
+            let at = |s: &[u8], x: usize, y: usize| <[u8; 4]>::try_from(&s[(y * size / 24 * size + x * size / 24) * 4..][..4]).unwrap();
+            assert_eq!((at(&pointer, 8, 12), at(&pointer, 22, 2)[0]), ([255, 1, 2, 3], 0), "{size}");
+            assert_eq!((at(&stop, 12, 12), at(&stop, 4, 12), at(&stop, 0, 0)[0]), ([255; 4], [255, 0xe0, 0x1b, 0x24], 0), "{size}");
         }
     }
 }

@@ -6,7 +6,8 @@
 cargo test --manifest-path driver/Cargo.toml
 ```
 
-tests the driver against a stand-in for the plugin. It needs no desktop and touches nothing.
+tests the driver against a stand-in for the plugin. It needs no desktop and touches nothing, only the
+programs `dbus-daemon` and `busctl` (Arch: `dbus`, `systemd`).
 
 ## End to end
 
@@ -31,7 +32,7 @@ Suitable are:
 Inside that session, as its user:
 
 ```sh
-sudo pacman -S --needed python python-gobject gdk-pixbuf2 gtk4 foot wl-clipboard chromium firefox featherpad qt6-wayland hyprlock xterm xorg-xwayland ffmpeg
+sudo pacman -S --needed python python-gobject gdk-pixbuf2 gtk4 foot wl-clipboard chromium firefox featherpad qt6-wayland hyprlock xterm xorg-xwayland ffmpeg waybar
 sudo modprobe uinput
 sudo setfacl -m "u:$USER:rw" /dev/uinput          # until the next restart
 
