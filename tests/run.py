@@ -181,6 +181,25 @@ def window(agent, cls, timeout=8):
 
 
 @test
+def foreign_dialog(s):
+    """A dialog that a service opens for the agent's program, such as a file dialog of the portal, goes to the agent."""
+    s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"python3 {HERE}/dialog.py parent {s.dir}")
+    window(a, "test.parent", 15)
+    until(lambda: s.file("handle"), "handle of the window")
+    s.human.type("human ")
+    s.run("python3", f"{HERE}/dialog.py", "dialog", s.dir)  # not a child of the agent's program
+    window(a, "test.dialog", 15)
+    s.human.type("types\n")
+    a.do("type", text="report.txt")
+    until(lambda: s.file("entry") == "report.txt", "text in the dialog", 15)
+    s.expect("human", "human types\n")
+    equal(query("activeworkspace")["id"], 1, "workspace")
+    equal(query("activewindow")["class"], "human", "focus")
+
+
+@test
 def hidden_workspace(s):
     """The agent works on an invisible workspace; focus, workspace and pointer of the human stay."""
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
@@ -471,7 +490,8 @@ def browser(s, command):
 @test
 def chromium(s):
     need("chromium")
-    options = "--no-sandbox --test-type --no-first-run --ozone-platform=wayland"
+    # The password store may be a keyring that asks for a password, in a window that takes the human's focus.
+    options = "--no-sandbox --test-type --no-first-run --password-store=basic --ozone-platform=wayland"
     browser(s, f"chromium {options} --user-data-dir={s.dir}/profile --app=")
 
 
@@ -1249,7 +1269,7 @@ def viewer(s):
             time.sleep(0.2)
         equal(recording.returncode, 0, "record")
         frame = subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-i", video, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"],
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", video, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"],
             capture_output=True,
             check=True,
         )

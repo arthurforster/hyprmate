@@ -12,9 +12,9 @@ processor. The human was simulated with a virtual mouse and keyboard of its own.
 |---|---|---|---|
 | 1 | Static analysis | gcc `-Wall -Wextra -Werror`, clang-tidy, cppcheck, clippy, ruff, shellcheck, actionlint, namcap | no findings left |
 | 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 49 of 49; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
-| 3 | End to end | `tests/run.py`: human and agents at the same time | 40 of 40 |
+| 3 | End to end | `tests/run.py`: human and agents at the same time | 41 of 41 |
 | 4 | Real programs | GTK 4, Qt 6, Chromium, Firefox, XWayland, foot, hyprlock | all pass, part of round 3 |
-| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 40 tests, no report |
+| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 41 tests, no report |
 | 6 | Random input | malformed commands from 40 seeds, with the sanitizers | no crash, no report |
 | 7 | Endurance | three agents and a human at once, 25 minutes, about 1 500 random commands | nothing unexpected; open files 93 before and after; Hyprland's private memory grew from 101 to 116 MB in the first minutes, then stayed between 112 and 120 MB |
 | 8 | Performance | perf, callgrind, heaptrack, strace, time per command | [plugin](performance-plugin.md), [driver](performance-driver.md) |
@@ -53,15 +53,17 @@ and a monitor at scale 1.6, passed 36 of 39 tests, without a crash. What became 
   scales.
 - `viewer`: a mistake in the test as well. It needed about 20 s to look through one picture of 2560x1600, longer
   than it waits for the right one. Now it takes 5 ms.
-- `chromium`: **open.** Text typed by the simulated human did not arrive while a drop-down list was open on
-  the agent's workspace. It never happened in the virtual machine. The report suspects that the list grabbed
-  the keyboard of the session, but in the virtual machine Chromium does not ask for a grab. The next run keeps
-  Hyprland's log for it.
+- `chromium`: a mistake in the test. Chromium asked the keyring of the desktop for its passwords, and the
+  keyring's window took the focus of the simulated human. The test now starts Chromium without a keyring.
 
-The measurements led to two improvements: recording costs about half as much, and `scroll` after Return takes
-11 ms instead of 255 ms in a terminal, because it no longer waits for menus there. While testing that, clicks
-turned out to get lost directly after a choice in a drop-down list of Chromium on a slow machine. The pointer now
-waits until the list is gone.
+In the second run `viewer` hung once more, because ffmpeg in the test wanted to read from the console and was
+stopped by the system. The test no longer lets it. `hyprmate record` is not affected: its ffmpeg reads the pictures
+from a pipe, which was checked on a terminal. After that all four tests in question had passed on the real
+computer except `chromium`, whose correction has only run in the virtual machine.
+
+The measurements led to two improvements: recording costs about half as much, and `scroll` after Return no longer
+waits for menus in a terminal: 21 ms instead of 267 ms. While testing that, clicks turned out to get lost directly
+after a choice in a drop-down list of Chromium on a slow machine. The pointer now waits until the list is gone.
 
 ## What is not checked
 
@@ -76,5 +78,8 @@ waits until the list is gone.
 
 - If the human changes to a workspace at the very moment an agent claims it, the agent learns that it is in
   use only with the next event.
+- A window that a background service opens for an agent's program without saying which window it belongs to
+  appears on the human's workspace and may take the focus. The password prompt of the keyring is one. File
+  dialogs name their window and go to the agent.
 - A picture that is already being taken when the human presses stop is still delivered.
 - The window of `hyprmate view` is tested end to end only, not with unit tests.

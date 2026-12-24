@@ -76,11 +76,13 @@ watch_console() {
 
 # Started by the session itself.
 inside() {
-  local tests
+  local tests watcher
+  exec </dev/null # a program that reads from the console in the background is stopped
   read -ra tests <<<"${HYPRMATE_TESTS-}"
   export HYPRMATE=$dir/hyprmate HYPRMATE_PLUGIN=$dir/hyprmate.so HYPRMATE_TEST_LOGS=$report PYTHONDONTWRITEBYTECODE=1
   cd "$dir"
   watch_console &>"$report/console.txt" &
+  watcher=$!
   sleep 3
   system &>"$report/system.txt" || true
   {
@@ -90,6 +92,7 @@ inside() {
   one_monitor &>/dev/null || true
   timeout 300 python3 latency.py &>"$report/latency.txt" || echo "exit code $?" >>"$report/latency.txt"
   timeout 1500 python3 run.py "${tests[@]}" &>"$report/tests.txt" || echo "exit code $?" >>"$report/tests.txt"
+  kill "$watcher"
   hyprctl dispatch 'hl.dsp.exit()'
 }
 
