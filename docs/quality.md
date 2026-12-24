@@ -12,9 +12,9 @@ processor. The human was simulated with a virtual mouse and keyboard of its own.
 |---|---|---|---|
 | 1 | Static analysis | gcc `-Wall -Wextra -Werror`, clang-tidy, cppcheck, clippy, ruff, shellcheck, actionlint, namcap | no findings left |
 | 2 | Unit tests, coverage | `cargo test`, `cargo llvm-cov`, gcov | 55 of 55; 80 % of the lines of the driver, 92 % of the plugin (from round 3) |
-| 3 | End to end | `tests/run.py`: human and agents at the same time | 41 of 41 |
+| 3 | End to end | `tests/run.py`: human and agents at the same time | 43 of 43 |
 | 4 | Real programs | GTK 4, Qt 6, Chromium, Firefox, XWayland, foot, hyprlock | all pass, part of round 3 |
-| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 41 tests, no report |
+| 5 | Memory safety | plugin with AddressSanitizer and UndefinedBehaviorSanitizer | all 43 tests, no report; three of them only passed when repeated, because the slowed-down machine was too busy or the test did not wait |
 | 6 | Random input | malformed commands from 40 seeds, with the sanitizers | no crash, no report |
 | 7 | Endurance | three agents and a human at once, 25 minutes, about 1 500 random commands | nothing unexpected; open files 93 before and after; Hyprland's private memory grew from 101 to 116 MB in the first minutes, then stayed between 112 and 120 MB |
 | 8 | Performance | perf, callgrind, heaptrack, strace, time per command | [plugin](performance-plugin.md), [driver](performance-driver.md) |

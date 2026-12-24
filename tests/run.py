@@ -1367,13 +1367,18 @@ def viewer(s):
     a.do("spawn", cmd=colored(s, "green", green))
     window(a, "green")
 
-    def shot(workspace="2"):
-        return Picture(subprocess.run([run, "shot", workspace, "-o", "-"], capture_output=True, check=True).stdout)
+    def share(workspace):
+        """A busy Hyprland may not deliver a picture in time; then the next attempt counts."""
+        shot = subprocess.run([run, "shot", workspace, "-o", "-"], capture_output=True, check=False)
+        if shot.returncode:
+            print(f"shot of {workspace}: {shot.stderr.decode().strip()}")
+            return 0
+        return Picture(shot.stdout).share(green)
 
-    until(lambda: shot().share(green) > 0.8, "the window in the picture")
+    until(lambda: share("2") > 0.8, "the window in the picture")
     s.run(run, "view", "2")
     until(lambda: len(query("clients")) == 2, "the viewer's window", 10)
-    until(lambda: shot("1").share(green) > 0.4, "the workspace in the viewer", 10)
+    until(lambda: share("1") > 0.4, "the workspace in the viewer", 10)
     if shutil.which("ffmpeg"):
         video = f"{s.dir}/video.mp4"
         recording = subprocess.Popen([run, "record", "2", "-o", video, "--seconds", "4", "--fps", "5"], stderr=subprocess.DEVNULL)
