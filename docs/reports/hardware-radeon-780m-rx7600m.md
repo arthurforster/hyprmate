@@ -154,3 +154,95 @@ and content, once with `scale = 1` and once with `scale = "auto"`.
 - `hyprland-output.txt` contains only xkbcomp warnings about keycodes above 255 from the simulated devices,
   and at the end `could not connect to wayland server` from a program that started after Hyprland had
   ended. Nothing points to a fault.
+
+## Second run, 24 December
+
+The same computer and system as above, with Hyprmate commit `4a1567f`. Only the four tests in question ran:
+`hardware.sh start chromium viewer human_drives_in mixed_monitors`. `viewer` hung in that run (see below),
+and it was repeated alone with `hardware.sh start viewer </dev/null`.
+
+### Measurements
+
+The measurements ran in both runs, with the same results within a few percent. From the first:
+
+| Command | Median | 95 % below | First run |
+|---|---:|---:|---:|
+| info | 0.20 ms | 0.83 ms | 0.20 ms |
+| windows | 0.12 ms | 0.26 ms | 0.13 ms |
+| move | 8.38 ms | 9.08 ms | 8.65 ms |
+| click | 18.94 ms | 20.03 ms | 19.17 ms |
+| type | 3.30 ms | 3.91 ms | 4.11 ms |
+| key | 10.60 ms | 11.76 ms | 10.71 ms |
+| **scroll** | **20.78 ms** | 22.05 ms | 266.65 ms |
+
+| | Median | 95 % below | First run |
+|---|---:|---:|---:|
+| act: type, with picture | 85.49 ms | 87.21 ms | 85.90 ms |
+| look: nothing new | 11.38 ms | 13.08 ms | 12.22 ms |
+
+- 10 s without work: Hyprland 0.00 s CPU, hyprmate 0.00 s CPU.
+- **Video**, 60 fps for 10 s: after 9 s, hyprmate had used **3.63 s CPU** (first run 7.42 s) and Hyprland
+  2.67 s (3.00 s). There were 600 frames, 592 of them new pictures. In the repeated run hyprmate used 3.76 s
+  and there were 585 new pictures.
+
+### Results
+
+| Test | Result | Time |
+|---|---|---:|
+| human_drives_in | ok | 1.8 s |
+| **chromium** | **FAIL** | 11.6 s |
+| mixed_monitors | ok | 3.7 s |
+| viewer | hung; ok when repeated with `</dev/null` | 5.8 s |
+
+No crash and no crash report. `console.txt` was not empty in either run. But every line in it comes after the
+end of the tests. In the first run the owner switched consoles at 07:57, three minutes after `viewer` had hung.
+In the repeated run the first line comes at 08:04:27, and `tests.txt` was finished at 08:04:21. The results are
+therefore valid. (See the note on the console watcher below.)
+
+### chromium: a keyring prompt took the focus (certain)
+
+The error is the same as in the first run: `human: wanted 'human types\n', got ''`. But `chromium.log` shows
+the cause, and it is not the one suspected above:
+
+- In the log there is no `requests grab` and no `SYN_DROPPED`.
+- Shortly after Chromium started, a new window of the class **`gcr-prompter`** appeared on workspace 1:
+  `Window … set class to gcr-prompter`. Then followed
+  `Set keyboard focus to surface …, with [Window …: title: ""]`. It is GNOME Keyring's password prompt.
+  Chromium stores its passwords through libsecret. The new user `hyprmate-test` has no keyring yet, so
+  `gnome-keyring-daemon`, which runs on this computer, asks for a password for a new one.
+- When the test failed, `activewindow` was this prompt and no longer the human's terminal. The human's keys
+  went into the prompt.
+- Everything the agent did in Chromium arrived: `{"text":"Grüße 你好 {}","choice":"two","clicks":2,"scrolled":true,"trusted":true}`.
+
+So Hyprmate is not the cause, and neither is the drop-down. The cause is the test environment: a desktop with a
+keyring, which the virtual machine did not have. The first run very probably failed for the same reason,
+because `gnome-keyring-daemon` was running there too. The suspicion about the popup grab above is thereby
+ruled out.
+
+The fix in the test: start Chromium with `--password-store=basic`, so that it does not ask the keyring.
+
+### viewer: ffmpeg stopped by the console (very probable)
+
+In the first run `viewer` hung after the recording: the live view stayed on screen, a green picture with the
+agent's orange pointer. `ffmpeg -i …/video.mp4 -frames:v 1 …` and `run.py` were in the state `T`, that is,
+stopped by a signal, and did not go on. Ctrl+Alt+Q only closed the viewer. The run ended only after
+`pkill -KILL` of `run.py` and `ffmpeg` (exit code 137 in `tests.txt`).
+
+`subprocess.run(["ffmpeg", …], capture_output=True)` passes on the test's standard input. On a real console
+that is the terminal of tty3. ffmpeg reads keys from the terminal when its input is one, and a process in the
+background of that terminal is stopped for this with `SIGTTIN` or `SIGTTOU`. In the virtual machine the input
+was not a terminal, which is why this was never seen there. With `</dev/null`, `viewer` passed at once in
+5.8 s. The fix in the test: `-nostdin` for ffmpeg, or `stdin=subprocess.DEVNULL`.
+
+The first part of `viewer`, the picture of `hyprmate shot` that had failed in the first run, now passes. That
+fits the correction of the test.
+
+### Notes on the procedure
+
+- **The console watcher outlives the run.** `watch_console` in `tests/hardware.sh` is started in the
+  background by `inside` but never stopped. After `exit` and Ctrl+Alt+F1 it keeps writing `INVALID` lines
+  into `console.txt`. The script then reports a valid run as invalid. One copy per run went on running until
+  `cleanup`. It should be ended before `hyprctl dispatch 'hl.dsp.exit()'`, for example with `kill %1` or a
+  `trap`.
+- On the text console tty3 a different keyboard layout applied than on the desktop: the owner could not
+  type `< /dev/null` there. A small script with the redirection, in the test folder, was the way out.
