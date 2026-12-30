@@ -195,7 +195,7 @@ end
 
 `hyprmate mcp` takes `--max-edge N` (longest side of the pictures, default 1568, 0 = full size),
 `--quality N` (JPEG, default 80) and `--everything` (pictures with wallpaper, bars and notifications).
-Smaller pictures cost fewer tokens. `hyprmate --help` lists all commands.
+Smaller pictures cost fewer tokens.
 
 <details>
 <summary>If you use <code>ecosystem.enforce_permissions</code></summary>

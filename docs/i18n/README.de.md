@@ -199,7 +199,7 @@ end
 
 `hyprmate mcp` kennt `--max-edge N` (längste Seite der Bilder, Vorgabe 1568, 0 = volle Größe),
 `--quality N` (JPEG, Vorgabe 80) und `--everything` (Bilder mit Hintergrund, Leisten und
-Benachrichtigungen). Kleinere Bilder kosten weniger Tokens. `hyprmate --help` zeigt alle Befehle.
+Benachrichtigungen). Kleinere Bilder kosten weniger Tokens.
 
 <details>
 <summary>Falls du <code>ecosystem.enforce_permissions</code> nutzt</summary>

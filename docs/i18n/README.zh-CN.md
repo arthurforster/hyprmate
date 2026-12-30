@@ -171,7 +171,7 @@ if hl.plugin.hyprmate then
 end
 ```
 
-`hyprmate mcp` 支持 `--max-edge N`（截图最长边，默认 1568，0 = 原始大小）、`--quality N`（JPEG 质量，默认 80）和 `--everything`（截图中包含壁纸、状态栏和通知）。截图越小，消耗的 token 越少。`hyprmate --help` 会列出所有命令。
+`hyprmate mcp` 支持 `--max-edge N`（截图最长边，默认 1568，0 = 原始大小）、`--quality N`（JPEG 质量，默认 80）和 `--everything`（截图中包含壁纸、状态栏和通知）。截图越小，消耗的 token 越少。
 
 <details>
 <summary>如果你启用了 <code>ecosystem.enforce_permissions</code></summary>

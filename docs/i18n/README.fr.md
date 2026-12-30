@@ -202,8 +202,7 @@ end
 
 `hyprmate mcp` accepte `--max-edge N` (côté le plus long des images, 1568 par défaut, 0 = taille réelle),
 `--quality N` (JPEG, 80 par défaut) et `--everything` (images avec fond d'écran, barres et
-notifications). Des images plus petites coûtent moins de tokens. `hyprmate --help` affiche toutes les
-commandes.
+notifications). Des images plus petites coûtent moins de tokens.
 
 <details>
 <summary>Si vous utilisez <code>ecosystem.enforce_permissions</code></summary>

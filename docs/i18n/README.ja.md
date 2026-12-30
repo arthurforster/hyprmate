@@ -171,7 +171,7 @@ if hl.plugin.hyprmate then
 end
 ```
 
-`hyprmate mcp` には、`--max-edge N`（画像の長辺、デフォルトは 1568、0 = 元のサイズ）、`--quality N`（JPEG の品質、デフォルトは 80）、`--everything`（壁紙、バー、通知も画像に含める）を指定できます。画像が小さいほど、消費するトークンは少なくなります。`hyprmate --help` ですべてのコマンドを確認できます。
+`hyprmate mcp` には、`--max-edge N`（画像の長辺、デフォルトは 1568、0 = 元のサイズ）、`--quality N`（JPEG の品質、デフォルトは 80）、`--everything`（壁紙、バー、通知も画像に含める）を指定できます。画像が小さいほど、消費するトークンは少なくなります。
 
 <details>
 <summary><code>ecosystem.enforce_permissions</code> を使っている場合</summary>

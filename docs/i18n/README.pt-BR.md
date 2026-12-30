@@ -200,7 +200,7 @@ end
 
 O `hyprmate mcp` aceita `--max-edge N` (lado maior das capturas, padrão 1568, 0 = tamanho total),
 `--quality N` (JPEG, padrão 80) e `--everything` (capturas com papel de parede, barras e notificações).
-Capturas menores gastam menos tokens. `hyprmate --help` lista todos os comandos.
+Capturas menores gastam menos tokens.
 
 <details>
 <summary>Se você usa <code>ecosystem.enforce_permissions</code></summary>
