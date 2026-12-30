@@ -1,39 +1,48 @@
+<div align="center">
+
+<img src="../assets/logo.svg" width="112" alt="">
+
 # Hyprmate
 
-Hyprmate 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会话中拥有自己的鼠标、自己的键盘和实时画面，每个智能体各用一个工作区。你的鼠标、键盘和焦点始终归你：智能体在别处点击和打字时，你可以照常工作。
+**让 AI 智能体在你的 [Hyprland](https://hypr.land) 会话中拥有自己的鼠标和键盘。<br>你的鼠标和键盘始终空闲。**
+
+[![CI](https://github.com/arthurforster/Hyprmate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arthurforster/Hyprmate/actions/workflows/ci.yml)
+[![Hyprland 0.57.2](https://img.shields.io/badge/Hyprland-0.57.2-89b4fa)](#系统要求)
+[![MCP](https://img.shields.io/badge/MCP-server-ff7a45)](https://modelcontextprotocol.io)
+[![MIT](https://img.shields.io/badge/license-MIT-3ecf8e)](../../LICENSE)
 
 [English](../../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) ·
 [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) ·
 **简体中文** · [日本語](README.ja.md)
 
+<img src="../assets/demo.webp" width="860" alt="你在写代码，同时智能体在另一个工作区填写表单，并在一个小窗口中实时显示">
+
+你在写代码，同时智能体在工作区 2 规划旅行，画面由 `hyprmate view` 实时显示。<br>在虚拟机中逐帧拍摄，因此速度并非真实速度。
+
+[安装](#安装) · [初次使用](#初次使用) · [命令](#命令) · [选项](#选项) · [工作原理](#工作原理) · [安全](#安全)
+
+</div>
+
+Hyprmate 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会话中拥有自己的鼠标、自己的键盘和实时画面，每个智能体各用一个工作区。你的鼠标、键盘和焦点始终归你：智能体在别处点击和打字时，你可以照常工作。
+
 *本文为译文，以英文版为准。*
 
-状态：早期版本，适用于 Hyprland 0.57.2。目前已在虚拟机和一台使用 AMD 显卡的电脑上测试（[报告](../reports/hardware-radeon-780m-rx7600m.md)）。欢迎提供其他环境的[测试报告](../hardware.md)。
+> [!NOTE]
+> 状态：早期版本，适用于 Hyprland 0.57.2。目前已在虚拟机和一台使用 AMD 显卡的电脑上测试（[报告](../reports/hardware-radeon-780m-rx7600m.md)）。欢迎提供其他环境的[测试报告](../hardware.md)。
 
 ## 功能
 
-- 点击、拖动、滚动、输入任意 Unicode 文本、按组合键，所在的工作区不必可见
-- 每一步操作后返回一张截图，遇到小字还可以返回全分辨率的局部截图
-- 直接操作你平时使用的程序：支持 Wayland 和 X11 窗口，包括菜单和下拉列表
-- 同时运行多个智能体，每个占用一个工作区，并有自己的彩色指针和名称
-- 主动让位：如果你自己使用了某个智能体的工作区，它会等你用完再继续
-- 在屏幕上用方框、圆圈或箭头为你指出内容
-- 一键停止所有智能体
-- 在你的状态栏中显示有智能体正在工作、各自在哪个工作区，并可直接在那里停止或观看它们
-- 在窗口中实时显示某个工作区（`hyprmate view`）、录制它（`hyprmate record`）或保存截图（`hyprmate shot`）
+- 🖱️ **在后台工作**：点击、拖动、滚动和输入，所在的工作区不必可见。
+- 👀 **看得见自己的操作**：每一步之后都有一张截图，遇到小字还有全分辨率的局部截图。
+- 🪟 **使用你的程序**：支持 Wayland 和 X11 窗口，包括菜单和下拉列表。
+- 👥 **可以多个协作**：多个智能体同时运行，各有自己的工作区、彩色指针和名称。
+- ✋ **让你优先**：如果你自己使用了某个智能体的工作区，它会等你用完再继续。
+- 🎯 **为你指出内容**：在屏幕上用方框、圆圈或箭头标出。
+- 🛑 **立即停止**：一个按键即可停止所有智能体，无需任何配置。
+- 📍 **显示在状态栏中**：图标显示谁在哪里工作。单击可停止所有智能体，菜单可打开实时画面。
+- 🎬 **可以观看**：在窗口中实时观看（`hyprmate view`）、录制成视频（`hyprmate record`）或保存截图（`hyprmate shot`）。
 
 它由一个 Hyprland 插件和一个程序 `hyprmate` 组成。后者是一个 [MCP](https://modelcontextprotocol.io) 服务器，可用于 Claude Code 和其他任何 MCP 客户端。
-
-## 与其他方式的比较
-
-| | Hyprmate | 输入工具（ydotool、wtype） | 嵌套合成器或虚拟机 |
-|---|---|---|---|
-| 你可以同时继续工作 | 是 | 否，它们操作的是你的指针或你当前聚焦的窗口 | 是 |
-| 能使用你已打开的窗口和登录状态 | 是 | 是 | 否，程序需要另外启动 |
-| 智能体与你的会话隔离 | 否 | 否 | 部分隔离，虚拟机则完全隔离 |
-| 支持其他合成器 | 否 | 是 | 是 |
-| Hyprland 更新后仍可用 | 否，必须重新构建插件 | 是 | 是 |
-| 出现 bug 时可能导致你的会话崩溃 | 是，因为它是插件 | 否 | 否 |
 
 ## 系统要求
 
@@ -43,7 +52,10 @@ Hyprmate 让 AI 智能体在你正在运行的 [Hyprland](https://hypr.land) 会
 
 ## 安装
 
-以下两种方式**只选一种**。Hyprland 插件是在你的桌面内部运行的代码，所以请先阅读它的代码，或者确认你信任它的作者。
+以下两种方式**只选一种**。
+
+> [!IMPORTANT]
+> Hyprland 插件是在你的桌面内部运行的代码，所以请先阅读它的代码，或者确认你信任它的作者。
 
 ### 通过软件包安装（Arch、CachyOS）
 
@@ -86,15 +98,6 @@ hyprmate setup
 
 其他任何 MCP 客户端：将 `hyprmate mcp` 作为 stdio 服务器启动。
 
-## Hyprland 更新之后
-
-插件只适用于构建时所针对的 Hyprland 版本。更新之后，Hyprland 会拒绝加载旧插件并给出提示。你的会话不会受损，但在重新构建插件之前，智能体无法工作：
-
-- 软件包：在克隆的目录中运行 `git pull`，然后在 `packaging` 中运行 `makepkg -Cfsi`
-- hyprpm：`hyprpm update`
-
-然后注销并重新登录。如果新版 Hyprland 改动了插件所用到的部分，构建会一直失败，直到 Hyprmate 发布新版本。
-
 ## 初次使用
 
 新开一个 Claude Code 会话，然后提出要求：
@@ -109,6 +112,21 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
 
 > 用 hyprmate 在一个空工作区里启动 `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium`，查一下天气。
 
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `hyprmate setup` | 每次登录时加载插件，并连接 Claude Code |
+| `hyprmate view 2` | 在窗口中实时观看工作区 2，按 `q` 关闭 |
+| `hyprmate record 2 -o film.mp4` | 把工作区 2 录制成视频 |
+| `hyprmate shot 2` | 保存工作区 2 的截图 |
+| `hyprmate status` | 显示哪些智能体在工作以及在哪里 |
+| `hyprmate stop`, `hyprmate resume` | 停止所有智能体、让它们继续 |
+| `hyprmate doctor` | 检查安装，并说明如何修复缺少的部分 |
+| `hyprmate mcp` | MCP 服务器，由 Claude Code 自行启动 |
+
+`hyprmate --help` 会列出所有选项。
+
 ## 停止键
 
 **Super + Shift + Escape** 会立即停止所有智能体，并松开它们按住的一切；再按一次则允许它们继续。插件一加载，该快捷键即可使用，在锁屏界面上也有效。
@@ -118,6 +136,9 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
 ## 状态栏图标
 
 只要有智能体处于连接状态，状态栏的托盘中就会出现一个与它颜色相同的小指针。智能体被停止时，它会变成红色的停止标志。单击图标可以停止所有智能体，或让它们继续；菜单会显示谁在哪个工作区工作，并可打开实时画面。无需任何设置：`hyprmate mcp` 会自己显示图标，没有智能体时图标就会消失。任何带有 StatusNotifierItem 托盘的状态栏都可以显示它，例如 Waybar 和 Noctalia。用 `hyprmate mcp --no-tray` 启动的服务器不会显示图标。
+
+<details>
+<summary>没有托盘的状态栏，或你自己的显示组件</summary>
 
 对于没有托盘的状态栏，或者你自己的显示组件，`hyprmate status --watch --json` 会在每次变化时输出一行，格式与 Waybar 的自定义模块一致：
 
@@ -130,6 +151,8 @@ Claude Code 每次使用工具前都会询问，直到你允许为止。想旁�
     "on-click": "hyprctl hyprmate toggle"
 }
 ```
+
+</details>
 
 ## 选项
 
@@ -148,6 +171,11 @@ if hl.plugin.hyprmate then
 end
 ```
 
+`hyprmate mcp` 支持 `--max-edge N`（截图最长边，默认 1568，0 = 原始大小）、`--quality N`（JPEG 质量，默认 80）和 `--everything`（截图中包含壁纸、状态栏和通知）。截图越小，消耗的 token 越少。
+
+<details>
+<summary>如果你启用了 <code>ecosystem.enforce_permissions</code></summary>
+
 如果你启用了 `ecosystem.enforce_permissions`，插件和截图都需要相应的规则（如果使用 hyprpm 和 cargo，请调整路径），并且需要重启 Hyprland：
 
 ```lua
@@ -157,7 +185,16 @@ hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 
 加入第二条规则后，你的用户下的任何程序都可以通过启动 `hyprmate` 截取屏幕，而 Hyprland 不会询问你。
 
-`hyprmate mcp` 支持 `--max-edge N`（截图最长边，默认 1568，0 = 原始大小）、`--quality N`（JPEG 质量，默认 80）和 `--everything`（截图中包含壁纸、状态栏和通知）。截图越小，消耗的 token 越少。`hyprmate --help` 会列出所有命令。
+</details>
+
+## Hyprland 更新之后
+
+插件只适用于构建时所针对的 Hyprland 版本。更新之后，Hyprland 会拒绝加载旧插件并给出提示。你的会话不会受损，但在重新构建插件之前，智能体无法工作：
+
+- 软件包：在克隆的目录中运行 `git pull`，然后在 `packaging` 中运行 `makepkg -Cfsi`
+- hyprpm：`hyprpm update`
+
+然后注销并重新登录。如果新版 Hyprland 改动了插件所用到的部分，构建会一直失败，直到 Hyprmate 发布新版本。
 
 ## 工作原理
 
@@ -175,6 +212,17 @@ flowchart LR
 
 插件把指针和键盘事件直接发送给智能体工作区中的窗口，不会移动会话本身的指针和焦点。它还会报告窗口何时绘制完毕，这样驱动程序就能在合适的时机截取下一张图，而不是等待固定的时间。没有任何变化时，就不会截图。两部分之间的[协议](../protocol.md)有文档说明（英文）。
 
+## 与其他方式的比较
+
+| | Hyprmate | 输入工具（ydotool、wtype） | 嵌套合成器或虚拟机 |
+|---|---|---|---|
+| 你可以同时继续工作 | 是 | 否，它们操作的是你的指针或你当前聚焦的窗口 | 是 |
+| 能使用你已打开的窗口和登录状态 | 是 | 是 | 否，程序需要另外启动 |
+| 智能体与你的会话隔离 | 否 | 否 | 部分隔离，虚拟机则完全隔离 |
+| 支持其他合成器 | 否 | 是 | 是 |
+| Hyprland 更新后仍可用 | 否，必须重新构建插件 | 是 | 是 |
+| 出现 bug 时可能导致你的会话崩溃 | 是，因为它是插件 | 否 | 否 |
+
 ## 限制
 
 - **剪贴板**：智能体有自己的剪贴板，但 X11 程序除外：它在那里复制的内容会替换你的剪贴板。
@@ -187,7 +235,9 @@ flowchart LR
 
 ## 安全
 
-- **智能体以你的身份行事**。它可以用你的权限启动任何程序，也能访问你的程序所能访问的一切。Hyprmate 不是沙箱。对于你不信任的任务，请使用虚拟机或单独的用户账户。
+> [!WARNING]
+> **智能体以你的身份行事**。它可以用你的权限启动任何程序，也能访问你的程序所能访问的一切。Hyprmate 不是沙箱。对于你不信任的任务，请使用虚拟机或单独的用户账户。
+
 - **截图会离开你的电脑**。智能体工作区的截图、窗口标题和输入的文字都会发送给你的 AI 服务提供商。Hyprmate 本身不会建立任何网络连接。
 - **屏幕上的文字可能会试图向智能体下达指令**。Hyprmate 会告诉模型把这些文字当作数据处理，但这无法保证一定有效。请谨慎对待网站和邮件，并让你的 MCP 客户端的确认提示保持开启。
 - **插件在 Hyprland 内部运行**。插件中的 bug 可能导致你的会话崩溃。

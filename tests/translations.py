@@ -16,7 +16,7 @@ def code(text):
 
 def links(text, base):
     """Link targets, relative ones as a path inside the repository. The language bar differs."""
-    found = re.findall(r"\]\(([^)]+)\)", text)
+    found = [t for pair in re.findall(r"\]\(([^)]+)\)|<img src=\"([^\"]+)", text) for t in pair if t and t[0] != "#"]
     local = {(base / t).resolve() for t in found if "://" not in t and "README" not in t}
     return {t for t in found if "://" in t}, local
 
@@ -24,7 +24,19 @@ def links(text, base):
 def structure(text):
     plain = re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)
     headings = [len(h) for h in re.findall(r"^(#+) ", plain, re.M)]
-    return {"headings": headings, "list items": len(re.findall(r"^- ", plain, re.M)), "table rows": len(re.findall(r"^\|", plain, re.M))}
+    return {
+        "headings": headings,
+        "folded": text.count("<details>"),
+        "notes": re.findall(r"^> \[!\w+\]", plain, re.M),
+        "list items": len(re.findall(r"^- ", plain, re.M)),
+        "table rows": len(re.findall(r"^\|", plain, re.M)),
+    }
+
+
+def anchors(text):
+    """Links to headings of the same file that do not exist."""
+    slugs = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)", text, re.M)}
+    return set(re.findall(r"\]\(#([^)]+)\)", text)) - slugs
 
 
 def main():
@@ -39,7 +51,9 @@ def main():
         actual = structure(text) | {"code": code(text), "links": links(text, FOLDER)}
         problems += [f"{path.name}: {what} differ from README.md" for what in checks if checks[what] != actual[what]]
     for path in [ROOT / "README.md", *ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]:
-        for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", path.read_text()):
+        text = path.read_text()
+        problems += [f"{path.relative_to(ROOT)}: broken link #{a}" for a in anchors(text)]
+        for target in [t for pair in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)|<img src=\"([^\"]+)", text) for t in pair if t]:
             file = (path.parent / target).resolve()
             if "://" not in target and file.is_relative_to(ROOT) and not file.exists():
                 problems.append(f"{path.relative_to(ROOT)}: broken link {target}")

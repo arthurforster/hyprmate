@@ -1,48 +1,53 @@
+<div align="center">
+
+<img src="../assets/logo.svg" width="112" alt="">
+
 # Hyprmate
 
-Hyprmate da a los agentes de IA su propio ratón, su propio teclado y una imagen en vivo dentro de tu sesión
-de [Hyprland](https://hypr.land) en marcha, cada uno en su propio workspace. Tu ratón, tu teclado y tu foco
-siguen siendo tuyos: tú sigues trabajando mientras un agente hace clic y escribe en otro sitio.
+**Agentes de IA con su propio ratón y teclado en tu sesión de [Hyprland](https://hypr.land).<br>Los tuyos quedan libres.**
+
+[![CI](https://github.com/arthurforster/Hyprmate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arthurforster/Hyprmate/actions/workflows/ci.yml)
+[![Hyprland 0.57.2](https://img.shields.io/badge/Hyprland-0.57.2-89b4fa)](#requisitos)
+[![MCP](https://img.shields.io/badge/MCP-server-ff7a45)](https://modelcontextprotocol.io)
+[![MIT](https://img.shields.io/badge/license-MIT-3ecf8e)](../../LICENSE)
 
 [English](../../README.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) ·
 [Português](README.pt-BR.md) · [Русский](README.ru.md) · [简体中文](README.zh-CN.md) ·
 [日本語](README.ja.md)
 
+<img src="../assets/demo.webp" width="860" alt="Escribes código mientras un agente rellena un formulario en otro workspace, mostrado en vivo en una ventana pequeña">
+
+Escribes código mientras un agente planea un viaje en el workspace 2, mostrado en vivo con `hyprmate view`.<br>Filmado imagen por imagen en una máquina virtual, así que la velocidad no es la real.
+
+[Instalación](#instalación) · [Primeros pasos](#primeros-pasos) · [Comandos](#comandos) · [Opciones](#opciones) · [Cómo funciona](#cómo-funciona) · [Seguridad](#seguridad)
+
+</div>
+
+Hyprmate da a los agentes de IA su propio ratón, su propio teclado y una imagen en vivo dentro de tu sesión
+de [Hyprland](https://hypr.land) en marcha, cada uno en su propio workspace. Tu ratón, tu teclado y tu foco
+siguen siendo tuyos: tú sigues trabajando mientras un agente hace clic y escribe en otro sitio.
+
 *Esto es una traducción. La versión de referencia es la inglesa.*
 
-Estado: versión temprana para Hyprland 0.57.2. Hasta ahora se ha probado en una máquina virtual
-y en un ordenador con gráficos AMD ([informe](../reports/hardware-radeon-780m-rx7600m.md)). Se agradecen
-otros [informes](../hardware.md).
+> [!NOTE]
+> Estado: versión temprana para Hyprland 0.57.2. Hasta ahora se ha probado en una máquina virtual
+> y en un ordenador con gráficos AMD ([informe](../reports/hardware-radeon-780m-rx7600m.md)). Se agradecen
+> otros [informes](../hardware.md).
 
 ## Qué puede hacer
 
-- Hacer clic, arrastrar, desplazarse, escribir cualquier texto Unicode y pulsar combinaciones de teclas, en
-  un workspace que no tiene por qué estar visible
-- Devolver una captura después de cada paso, con recortes a resolución completa para el texto pequeño
-- Trabajar en los programas que ya usas: ventanas de Wayland y de X11, incluidos los menús y las listas
-  desplegables
-- Usar varios agentes a la vez, uno por workspace, cada uno con su propio puntero de color y su nombre
-- Cederte el paso: si usas tú el workspace de un agente, el agente espera a que termines
-- Señalarte algo en la pantalla con un recuadro, un círculo o una flecha
-- Detener a todos los agentes con una sola tecla
-- Mostrar en tu barra que hay agentes trabajando y dónde trabaja cada uno, y dejarte detenerlos u
-  observarlos desde ahí
-- Mostrar un workspace en vivo en una ventana (`hyprmate view`), grabarlo (`hyprmate record`) o guardar una
-  captura (`hyprmate shot`)
+- 🖱️ **Trabaja en segundo plano.** Hace clic, arrastra, se desplaza y escribe en un workspace que no tiene por qué estar visible.
+- 👀 **Ve lo que hace.** Una captura después de cada paso, con recortes a resolución completa para el texto pequeño.
+- 🪟 **Usa tus programas.** Ventanas de Wayland y de X11, incluidos los menús y las listas desplegables.
+- 👥 **Trabaja en equipo.** Varios agentes a la vez, cada uno con su workspace, su puntero de color y su nombre.
+- ✋ **Te cede el paso.** Si usas tú el workspace de un agente, este espera a que termines.
+- 🎯 **Te señala cosas.** Con un recuadro, un círculo o una flecha en tu pantalla.
+- 🛑 **Se detiene al instante.** Una tecla detiene a todos los agentes, sin configurar nada.
+- 📍 **Aparece en tu barra.** Un icono indica quién trabaja y dónde. Un clic detiene a todos los agentes y su menú abre la vista en vivo.
+- 🎬 **Se puede observar.** En vivo en una ventana (`hyprmate view`), en vídeo (`hyprmate record`) o en una captura (`hyprmate shot`).
 
 Consta de un plugin de Hyprland y un programa, `hyprmate`, que es un servidor
 [MCP](https://modelcontextprotocol.io) para Claude Code y cualquier otro cliente MCP.
-
-## Comparación con otras opciones
-
-| | Hyprmate | Herramientas de entrada (ydotool, wtype) | Compositor anidado o VM |
-|---|---|---|---|
-| Puedes seguir trabajando mientras tanto | sí | no, actúan sobre tu puntero o sobre la ventana que tiene el foco | sí |
-| Usa tus ventanas abiertas y tus sesiones iniciadas | sí | sí | no, los programas se inician aparte |
-| El agente está aislado de tu sesión | no | no | en parte; en una VM, por completo |
-| Funciona con otros compositores | no | sí | sí |
-| Sobrevive a una actualización de Hyprland | no, hay que recompilar el plugin | sí | sí |
-| Un fallo puede tumbar tu sesión | sí, es un plugin | no | no |
 
 ## Requisitos
 
@@ -53,8 +58,11 @@ Consta de un plugin de Hyprland y un programa, `hyprmate`, que es un servidor
 
 ## Instalación
 
-Elige **una** de las dos formas. Un plugin de Hyprland es código que se ejecuta dentro de tu escritorio, así
-que antes léelo o asegúrate de que confías en su autor.
+Elige **una** de las dos formas.
+
+> [!IMPORTANT]
+> Un plugin de Hyprland es código que se ejecuta dentro de tu escritorio, así
+> que antes léelo o asegúrate de que confías en su autor.
 
 ### Como paquete (Arch, CachyOS)
 
@@ -100,18 +108,6 @@ Muestra todo lo que hace:
 
 Cualquier otro cliente MCP: inicia `hyprmate mcp` como servidor stdio.
 
-## Después de actualizar Hyprland
-
-Un plugin solo sirve para la versión de Hyprland para la que se compiló. Tras una actualización, Hyprland se
-niega a cargar el antiguo y te avisa. A tu sesión no le pasa nada, pero los agentes no pueden trabajar hasta
-que lo recompiles:
-
-- Paquete: `git pull` en la carpeta clonada y después `makepkg -Cfsi` en `packaging`
-- hyprpm: `hyprpm update`
-
-Después cierra sesión y vuelve a entrar. Si el nuevo Hyprland ha cambiado algo que usa el plugin, la
-compilación falla hasta que haya una nueva versión de Hyprmate.
-
 ## Primeros pasos
 
 Abre una sesión nueva de Claude Code y pídele algo:
@@ -129,6 +125,21 @@ navegador que estás usando tú:
 
 > Usa hyprmate en un workspace vacío, inicia
 > `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium` y mira qué tiempo va a hacer.
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `hyprmate setup` | Cargar el plugin en cada inicio de sesión y conectar Claude Code |
+| `hyprmate view 2` | Ver el workspace 2 en vivo en una ventana, `q` la cierra |
+| `hyprmate record 2 -o film.mp4` | Grabar el workspace 2 en vídeo |
+| `hyprmate shot 2` | Guardar una captura del workspace 2 |
+| `hyprmate status` | Mostrar qué agentes trabajan y dónde |
+| `hyprmate stop`, `hyprmate resume` | Detener a todos los agentes, dejarlos continuar |
+| `hyprmate doctor` | Comprobar la instalación y decir cómo arreglar lo que falte |
+| `hyprmate mcp` | El servidor MCP, lo inicia el propio Claude Code |
+
+`hyprmate --help` muestra todas las opciones.
 
 ## Tecla de parada
 
@@ -151,6 +162,9 @@ mostrarlo cualquier barra con una bandeja para StatusNotifierItem, por ejemplo W
 Un servidor iniciado con
 `hyprmate mcp --no-tray` no lo muestra.
 
+<details>
+<summary>Barras sin bandeja o un indicador propio</summary>
+
 Para una barra sin bandeja o un indicador propio, `hyprmate status --watch --json` escribe una línea con
 cada cambio, en el formato de un módulo personalizado de Waybar:
 
@@ -163,6 +177,8 @@ cada cambio, en el formato de un módulo personalizado de Waybar:
     "on-click": "hyprctl hyprmate toggle"
 }
 ```
+
+</details>
 
 ## Opciones
 
@@ -181,6 +197,13 @@ if hl.plugin.hyprmate then
 end
 ```
 
+`hyprmate mcp` admite `--max-edge N` (lado más largo de las capturas, 1568 por defecto, 0 = tamaño completo),
+`--quality N` (JPEG, 80 por defecto) y `--everything` (capturas con fondo de pantalla, barras y
+notificaciones). Las capturas más pequeñas gastan menos tokens.
+
+<details>
+<summary>Si usas <code>ecosystem.enforce_permissions</code></summary>
+
 Si tienes activado `ecosystem.enforce_permissions`, el plugin y las capturas necesitan reglas (adapta las
 rutas si usas hyprpm y cargo), y hay que reiniciar Hyprland:
 
@@ -192,9 +215,19 @@ hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 Con la segunda regla, cualquier programa de tu usuario puede hacer capturas de la pantalla iniciando
 `hyprmate`, sin que Hyprland te pregunte.
 
-`hyprmate mcp` admite `--max-edge N` (lado más largo de las capturas, 1568 por defecto, 0 = tamaño completo),
-`--quality N` (JPEG, 80 por defecto) y `--everything` (capturas con fondo de pantalla, barras y
-notificaciones). Las capturas más pequeñas gastan menos tokens. `hyprmate --help` muestra todos los comandos.
+</details>
+
+## Después de actualizar Hyprland
+
+Un plugin solo sirve para la versión de Hyprland para la que se compiló. Tras una actualización, Hyprland se
+niega a cargar el antiguo y te avisa. A tu sesión no le pasa nada, pero los agentes no pueden trabajar hasta
+que lo recompiles:
+
+- Paquete: `git pull` en la carpeta clonada y después `makepkg -Cfsi` en `packaging`
+- hyprpm: `hyprpm update`
+
+Después cierra sesión y vuelve a entrar. Si el nuevo Hyprland ha cambiado algo que usa el plugin, la
+compilación falla hasta que haya una nueva versión de Hyprmate.
 
 ## Cómo funciona
 
@@ -216,6 +249,17 @@ que el programa hace la siguiente captura en el momento justo en vez de esperar 
 pasa nada, no se captura nada. El [protocolo](../protocol.md) entre las dos partes está documentado (en
 inglés).
 
+## Comparación con otras opciones
+
+| | Hyprmate | Herramientas de entrada (ydotool, wtype) | Compositor anidado o VM |
+|---|---|---|---|
+| Puedes seguir trabajando mientras tanto | sí | no, actúan sobre tu puntero o sobre la ventana que tiene el foco | sí |
+| Usa tus ventanas abiertas y tus sesiones iniciadas | sí | sí | no, los programas se inician aparte |
+| El agente está aislado de tu sesión | no | no | en parte; en una VM, por completo |
+| Funciona con otros compositores | no | sí | sí |
+| Sobrevive a una actualización de Hyprland | no, hay que recompilar el plugin | sí | sí |
+| Un fallo puede tumbar tu sesión | sí, es un plugin | no | no |
+
 ## Limitaciones
 
 - **Portapapeles:** cada agente tiene el suyo, salvo en los programas X11: lo que copia ahí sustituye al
@@ -235,9 +279,11 @@ inglés).
 
 ## Seguridad
 
-- **Un agente actúa como si fueras tú.** Puede iniciar cualquier programa con tus permisos y llegar a todo lo
-  que alcanzan tus programas. Hyprmate no es un sandbox. Para tareas de las que no te fíes, usa una máquina
-  virtual o un usuario aparte.
+> [!WARNING]
+> **Un agente actúa como si fueras tú.** Puede iniciar cualquier programa con tus permisos y llegar a todo lo
+> que alcanzan tus programas. Hyprmate no es un sandbox. Para tareas de las que no te fíes, usa una máquina
+> virtual o un usuario aparte.
+
 - **Las capturas salen de tu equipo.** Las capturas del workspace del agente, los títulos de las ventanas y
   el texto escrito van a tu proveedor de IA. Hyprmate en sí no hace ninguna conexión de red.
 - **El texto en pantalla puede intentar darle órdenes al agente.** Hyprmate le indica al modelo que lo trate
