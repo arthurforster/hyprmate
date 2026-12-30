@@ -1,45 +1,52 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" width="112" alt="">
+
 # Hyprmate
 
-Hyprmate gives AI agents their own mouse, their own keyboard and a live picture inside your running
-[Hyprland](https://hypr.land) session, each on its own workspace. Your mouse, keyboard and focus stay
-yours: you keep working while an agent clicks and types somewhere else.
+**AI agents with their own mouse and keyboard in your [Hyprland](https://hypr.land) session.<br>Yours stay free.**
+
+[![CI](https://github.com/arthurforster/Hyprmate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arthurforster/Hyprmate/actions/workflows/ci.yml)
+[![Hyprland 0.57.2](https://img.shields.io/badge/Hyprland-0.57.2-89b4fa)](#requirements)
+[![MCP](https://img.shields.io/badge/MCP-server-ff7a45)](https://modelcontextprotocol.io)
+[![MIT](https://img.shields.io/badge/license-MIT-3ecf8e)](LICENSE)
 
 **English** · [Deutsch](docs/i18n/README.de.md) · [Español](docs/i18n/README.es.md) ·
 [Français](docs/i18n/README.fr.md) · [Português](docs/i18n/README.pt-BR.md) ·
 [Русский](docs/i18n/README.ru.md) · [简体中文](docs/i18n/README.zh-CN.md) ·
 [日本語](docs/i18n/README.ja.md)
 
-Status: early version for Hyprland 0.57.2. So far tested in a virtual machine and on one computer with
-AMD graphics ([report](docs/reports/hardware-radeon-780m-rx7600m.md)). [Reports](docs/hardware.md) from
-others are welcome.
+<img src="docs/assets/demo.webp" width="860" alt="You write code while an agent fills in a form on another workspace, shown live in a small window">
+
+You write code while an agent plans a trip on workspace 2, shown live with `hyprmate view`.<br>Filmed picture by picture in a virtual machine, so the speed is not the real one.
+
+[Install](#install) · [First use](#first-use) · [Commands](#commands) · [Options](#options) · [How it works](#how-it-works) · [Security](#security)
+
+</div>
+
+Hyprmate gives AI agents their own mouse, their own keyboard and a live picture inside your running
+[Hyprland](https://hypr.land) session, each on its own workspace. Your mouse, keyboard and focus stay
+yours: you keep working while an agent clicks and types somewhere else.
+
+> [!NOTE]
+> Status: early version for Hyprland 0.57.2. So far tested in a virtual machine and on one computer with
+> AMD graphics ([report](docs/reports/hardware-radeon-780m-rx7600m.md)). [Reports](docs/hardware.md) from
+> others are welcome.
 
 ## What it can do
 
-- Click, drag, scroll, type any Unicode text, press key combinations, on a workspace that does not
-  have to be visible
-- Return a picture after every step, with close-ups in full resolution for small text
-- Work in the programs you already use: Wayland and X11 windows, menus and drop-down lists included
-- Run several agents at once, one workspace each, each with its own coloured pointer and name
-- Give way: if you use an agent's workspace yourself, the agent waits until you are done
-- Point something out to you with a box, circle or arrow on the screen
-- Stop all agents with one key
-- Show in your bar that agents are at work, who works where, and let you stop or watch them from there
-- Show a workspace live in a window (`hyprmate view`), record it (`hyprmate record`) or save a picture
-  (`hyprmate shot`)
+- 🖱️ **Works in the background.** Clicks, drags, scrolls and types on a workspace that does not have to be visible.
+- 👀 **Sees what it does.** A picture after every step, with close-ups in full resolution for small text.
+- 🪟 **Uses your programs.** Wayland and X11 windows, menus and drop-down lists included.
+- 👥 **Works in a team.** Several agents at once, each with its own workspace, coloured pointer and name.
+- ✋ **Lets you go first.** If you use an agent's workspace yourself, it waits until you are done.
+- 🎯 **Points things out.** With a box, a circle or an arrow on your screen.
+- 🛑 **Stops at once.** One key halts all agents, without any configuration.
+- 📍 **Shows up in your bar.** A symbol says who works where. A click stops all agents, its menu opens the live view.
+- 🎬 **Can be watched.** Live in a window (`hyprmate view`), as a video (`hyprmate record`) or as a picture (`hyprmate shot`).
 
 It consists of a Hyprland plugin and one program, `hyprmate`, which is an
 [MCP](https://modelcontextprotocol.io) server for Claude Code and any other MCP client.
-
-## Compared with other ways
-
-| | Hyprmate | Input tools (ydotool, wtype) | Nested compositor or VM |
-|---|---|---|---|
-| You can keep working meanwhile | yes | no, they act on your pointer or your focused window | yes |
-| Uses your open windows and logins | yes | yes | no, programs are started separately |
-| Agent is isolated from your session | no | no | partly, a VM fully |
-| Works with other compositors | no | yes | yes |
-| Survives a Hyprland update | no, the plugin must be rebuilt | yes | yes |
-| A bug can crash your session | yes, it is a plugin | no | no |
 
 ## Requirements
 
@@ -50,8 +57,11 @@ It consists of a Hyprland plugin and one program, `hyprmate`, which is an
 
 ## Install
 
-Choose **one** of the two ways. A Hyprland plugin is code that runs inside your desktop, so read it
-or trust its author first.
+Choose **one** of the two ways.
+
+> [!IMPORTANT]
+> A Hyprland plugin is code that runs inside your desktop, so read it
+> or trust its author first.
 
 ### As a package (Arch, CachyOS)
 
@@ -97,17 +107,6 @@ It shows everything it does:
 
 Any other MCP client: start `hyprmate mcp` as a stdio server.
 
-## After a Hyprland update
-
-A plugin only fits the Hyprland version it was built for. After an update Hyprland refuses to load the
-old one and says so; your session is not harmed, but agents cannot work until you rebuild it:
-
-- Package: `git pull` in the cloned folder, then `makepkg -Cfsi` in `packaging`
-- hyprpm: `hyprpm update`
-
-Then log out and in again. If the new Hyprland changed something the plugin uses, the build fails until
-there is a new version of Hyprmate.
-
 ## First use
 
 Start a new Claude Code session and ask for something:
@@ -124,6 +123,21 @@ browser you are using:
 
 > Use hyprmate on an empty workspace, start
 > `chromium --user-data-dir=$HOME/.local/share/hyprmate/chromium` and look up the weather.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `hyprmate setup` | Load the plugin at every login and connect Claude Code |
+| `hyprmate view 2` | Watch workspace 2 live in a window, `q` closes it |
+| `hyprmate record 2 -o film.mp4` | Record workspace 2 as a video |
+| `hyprmate shot 2` | Save a picture of workspace 2 |
+| `hyprmate status` | Show which agents are at work and where |
+| `hyprmate stop`, `hyprmate resume` | Stop all agents, let them continue |
+| `hyprmate doctor` | Check the installation and say how to fix what is missing |
+| `hyprmate mcp` | The MCP server, started by Claude Code itself |
+
+`hyprmate --help` lists all options.
 
 ## Stop key
 
@@ -144,6 +158,9 @@ shows the symbol itself, and without agents it is gone. Every bar with a tray fo
 show it, for example Waybar and Noctalia. A server started with
 `hyprmate mcp --no-tray` does not show it.
 
+<details>
+<summary>Bars without a tray, or a display of your own</summary>
+
 For a bar without a tray, or a display of your own, `hyprmate status --watch --json` prints one line at
 every change, in the format of a custom module of Waybar:
 
@@ -156,6 +173,8 @@ every change, in the format of a custom module of Waybar:
     "on-click": "hyprctl hyprmate toggle"
 }
 ```
+
+</details>
 
 ## Options
 
@@ -174,6 +193,13 @@ if hl.plugin.hyprmate then
 end
 ```
 
+`hyprmate mcp` takes `--max-edge N` (longest side of the pictures, default 1568, 0 = full size),
+`--quality N` (JPEG, default 80) and `--everything` (pictures with wallpaper, bars and notifications).
+Smaller pictures cost fewer tokens. `hyprmate --help` lists all commands.
+
+<details>
+<summary>If you use <code>ecosystem.enforce_permissions</code></summary>
+
 If you have switched on `ecosystem.enforce_permissions`, the plugin and the pictures need rules (adapt
 the paths if you use hyprpm and cargo), and a restart of Hyprland:
 
@@ -185,9 +211,18 @@ hl.permission("/usr/bin/hyprmate", "screencopy", "allow")
 With the second rule every program of your user can take pictures of the screen by starting `hyprmate`,
 without Hyprland asking you.
 
-`hyprmate mcp` takes `--max-edge N` (longest side of the pictures, default 1568, 0 = full size),
-`--quality N` (JPEG, default 80) and `--everything` (pictures with wallpaper, bars and notifications).
-Smaller pictures cost fewer tokens. `hyprmate --help` lists all commands.
+</details>
+
+## After a Hyprland update
+
+A plugin only fits the Hyprland version it was built for. After an update Hyprland refuses to load the
+old one and says so; your session is not harmed, but agents cannot work until you rebuild it:
+
+- Package: `git pull` in the cloned folder, then `makepkg -Cfsi` in `packaging`
+- hyprpm: `hyprpm update`
+
+Then log out and in again. If the new Hyprland changed something the plugin uses, the build fails until
+there is a new version of Hyprmate.
 
 ## How it works
 
@@ -208,6 +243,17 @@ moving the pointer and focus of the session. It also reports when the windows ha
 the driver takes the next picture at the right moment instead of waiting a fixed time. When nothing
 happens, nothing is captured. The [protocol](docs/protocol.md) between the two parts is documented.
 
+## Compared with other ways
+
+| | Hyprmate | Input tools (ydotool, wtype) | Nested compositor or VM |
+|---|---|---|---|
+| You can keep working meanwhile | yes | no, they act on your pointer or your focused window | yes |
+| Uses your open windows and logins | yes | yes | no, programs are started separately |
+| Agent is isolated from your session | no | no | partly, a VM fully |
+| Works with other compositors | no | yes | yes |
+| Survives a Hyprland update | no, the plugin must be rebuilt | yes | yes |
+| A bug can crash your session | yes, it is a plugin | no | no |
+
 ## Limitations
 
 - **Clipboard:** an agent has its own, except in X11 programs: what it copies there replaces yours.
@@ -225,8 +271,10 @@ happens, nothing is captured. The [protocol](docs/protocol.md) between the two p
 
 ## Security
 
-- **An agent acts as you.** It can start any program with your rights and reach everything your programs
-  can reach. Hyprmate is no sandbox. For tasks you do not trust, use a virtual machine or a separate user.
+> [!WARNING]
+> **An agent acts as you.** It can start any program with your rights and reach everything your programs
+> can reach. Hyprmate is no sandbox. For tasks you do not trust, use a virtual machine or a separate user.
+
 - **Pictures leave your computer.** Pictures of the agent's workspace, window titles and typed text go to
   your AI provider. Hyprmate itself makes no network connections.
 - **Text on the screen can try to give the agent orders.** Hyprmate tells the model to treat it as data,
