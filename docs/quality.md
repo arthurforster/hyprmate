@@ -67,7 +67,9 @@ waits for menus in a terminal: 21 ms instead of 267 ms. While testing that, clic
 after a choice in a drop-down list of Chromium on a slow machine. The pointer now waits until the list is gone.
 
 Then it was used for real: a Claude Code session wrote a list into a text editor on workspace 2 while the user went
-on working on workspace 1, without a jump of the pointer, a lost focus or a stutter.
+on working on workspace 1, without a jump of the pointer, a lost focus or a stutter. In a second trial the user installed the package, ran
+`hyprmate setup` and tried the stop key and the symbol in Noctalia, with its click and its menu. They reported that
+all of it worked.
 
 ## What is not checked
 
@@ -76,12 +78,10 @@ on working on workspace 1, without a jump of the pointer, a lost focus or a stut
   real ones; reports are welcome.
 - Installation with **hyprpm** from GitHub. It was tested with a copy of the repository on the same computer:
   hyprpm built the plugin, loaded it into Hyprland, and it passed three end-to-end tests.
-- The symbol in **bars other than Waybar and Quickshell**. Noctalia is made with Quickshell, but was not tried itself.
+- The symbol in **bars other than Waybar, Noctalia and a plain Quickshell bar**.
 - **Input methods** (fcitx, ibus), touch screens and tablets together with an agent.
-- A real **Claude Code** as the MCP client only had that one task so far. The tests speak the same protocol to
+- A real **Claude Code** as the MCP client has only had two short trials so far. The tests speak the same protocol to
   `hyprmate mcp`.
-- `hyprmate setup` ran against a real Hyprland and, separately, its commands against a real Claude Code, but not yet
-  with the desktop app.
 
 ## Known gaps
 
