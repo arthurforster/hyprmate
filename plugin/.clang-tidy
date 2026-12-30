@@ -1,0 +1,14 @@
+# Bug finders only, style is clang-format's job. NewDelete does not understand reference counting.
+Checks: >
+  -*,clang-analyzer-*,bugprone-*,
+  -clang-analyzer-cplusplus.NewDelete,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-copy-constructor-throws,
+  -bugprone-exception-escape,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-signed-bitwise,
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-string-to-number-conversion
+HeaderFilterRegex: '/plugin/src/'
+WarningsAsErrors: '*'

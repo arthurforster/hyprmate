@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Arch always has the newest Hyprland. When the plugin job breaks after a Hyprland release, users
+# have the same problem: port the plugin and pin the old version in hyprpm.toml.
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+      - name: Install packages
+        working-directory: /
+        run: pacman -Syu --noconfirm --needed git clang hyprland
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, warnings are errors
+        run: make -j"$(nproc)" CXXFLAGS="-O2 -Werror -D_GLIBCXX_ASSERTIONS"
+      - name: clang-format
+        run: clang-format --dry-run --Werror src/*
+      - name: clang-tidy
+        shell: bash
+        run: |
+          read -ra flags <<< "$(pkg-config --cflags hyprland pangocairo)"
+          printf '%s\0' src/*.cpp | xargs -0 -P"$(nproc)" -I{} clang-tidy --quiet {} -- \
+            -std=c++2b -fno-access-control -DWLR_USE_UNSTABLE '-DHYPRMATE_VERSION=""' "${flags[@]}"
+
+  driver:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: driver
+    steps:
+      - name: Install packages
+        working-directory: /
+        run: pacman -Syu --noconfirm --needed dbus git rust cargo-deny
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo deny check
+
+  scripts:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 10
+    steps:
+      - name: Install packages
+        run: pacman -Syu --noconfirm --needed git python ruff shellcheck actionlint
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ruff check
+      - run: ruff format --check
+      - run: python tests/translations.py
+      - run: actionlint
+      - run: shellcheck --shell=bash --exclude=SC2034,SC2154,SC2164 packaging/PKGBUILD
+      - run: shellcheck --shell=bash packaging/hyprmate.install
+      - run: shellcheck tests/hardware.sh

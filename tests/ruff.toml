@@ -1,0 +1,5 @@
+line-length = 140
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PL", "RUF"]
+ignore = ["PLR2004", "PLR0915", "PLR0912", "RUF001", "RUF003", "B023"] # test code: literal numbers, long scenarios, texts in many scripts
