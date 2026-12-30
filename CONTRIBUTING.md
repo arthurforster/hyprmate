@@ -46,6 +46,11 @@ A change to the messages between plugin and driver also belongs in [docs/protoco
 change users notice in [CHANGELOG.md](CHANGELOG.md). Your contribution is published under the
 [MIT license](LICENSE).
 
+## Releases
+
+Every version gets its own section with the date in [CHANGELOG.md](CHANGELOG.md), and that section is the text of
+the release on GitHub. Changes since the last version are collected under "Unreleased".
+
 ## Translations
 
 English is the main language of the project: code, messages, issues and documentation. The README also
