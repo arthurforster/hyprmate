@@ -71,6 +71,17 @@ on working on workspace 1, without a jump of the pointer, a lost focus or a stut
 `hyprmate setup` and tried the stop key and the symbol in Noctalia, with its click and its menu. They reported that
 all of it worked.
 
+## Pasting, after 0.1.0
+
+The action `paste` came out of everyday use: typing a long prompt took about 20 s in a chat in the browser. It was
+checked with a terminal, GTK 4, Chromium and Firefox: 4 000 lines of text, a PNG, a JPEG and a PDF, each time with the
+human's clipboard unchanged afterwards. The tests for it, the random commands and the tests for the clipboard also ran
+with the sanitizers, as did a program that asks for the clipboard 25 times and never reads it: no report, and all
+files were closed afterwards.
+
+While testing that, a Return right after pasting turned out to arrive before the text in programs that insert it
+later. Pasting now waits until the program has drawn.
+
 ## What is not checked
 
 - **Several real monitors**, high refresh rates on more than one, HDR, graphics cards other than AMD. Monitors
