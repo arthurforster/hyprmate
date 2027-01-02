@@ -27,7 +27,7 @@ from client import Agent, AgentError
 from human import Human
 
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GdkPixbuf  # noqa: E402
+from gi.repository import GdkPixbuf, GLib  # noqa: E402
 
 SLOW = float(os.environ.get("SLOW", "1"))  # raise on emulated hardware
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -440,6 +440,54 @@ def drag_and_drop(s):
     until(lambda: app.log("clicked"), "the agent goes on")
 
 
+def picture(path, kind, size):
+    """A picture that hardly gets smaller, so that it does not fit into a pipe at once."""
+    if kind == "pdf":
+        with open(path, "wb") as f:
+            f.write(b"%PDF-1.7\n")
+        return
+    noise = random.Random(SEED).randbytes(size * size * 3)
+    pixels = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(noise), GdkPixbuf.Colorspace.RGB, False, 8, size, size, size * 3)
+    pixels.savev(path, kind, [], [])
+
+
+@test
+def paste(s):
+    """Text arrives at once, without the human's clipboard."""
+    need("wl-copy")
+    app = GtkApp(s)
+    s.run("wl-copy", "human")
+    a = s.agent("one", 2)
+    a.do("spawn", cmd=f"foot -a robot {s.cat('agent')}")
+    window(a, "robot")
+    text = "".join(f"{i} a line of a long text, äöü 你好\n" for i in range(4000))
+    equal(a.do("paste", text=text, keys="ctrl+shift+v")["taken"], "1", "taken")
+    until(lambda: s.file("agent") == text, "a long text", 20)
+    equal(subprocess.run(["wl-paste", "-n"], check=False, capture_output=True, text=True).stdout, "human", "the human's clipboard")
+
+    a.do("spawn", cmd=app.command("test.paste"))
+    w = window(a, "test.paste")
+    a.do("click", **app.point(a, w, "button"))
+    equal(a.do("paste", text="nowhere")["taken"], "0", "a button takes no text")
+    a.do("click", **app.point(a, w, "entry"))
+    equal(a.do("paste", text="first")["taken"], "1", "taken by an entry")
+    until(lambda: [x["text"] for x in app.log("text")][-1:] == ["first"], "inserted")
+    a.do("key", keys="ctrl+v")  # it stays in the clipboard of the agent
+    until(lambda: app.log("text")[-1]["text"] == "firstfirst", "inserted again")
+    a.do("key", keys="ctrl+a ctrl+c")
+    a.do("settle", quiet=500, min=500, timeout=20000)
+    a.do("focus", win=window(a, "robot")["addr"])
+    a.do("key", keys="ctrl+shift+v Return")  # and what a program copies replaces it
+    until(lambda: s.file("agent") == text + "firstfirst\n", "copied after pasting")
+
+    for bad in [{}, {"file": "relative"}, {"data": "/etc/hostname"}]:
+        refused(a, "proto", "paste", **bad)
+    for data, mime in [("/etc/hostname", "a b/c"), ("/dev/zero", "a/b"), ("/", "a/b")]:
+        refused(a, "proto", "paste", data=data, mime=mime)
+    refused(a, "failed", "paste", data="/does/not/exist", mime="image/png")
+    refused(a, "nokey", "paste", text="a", keys="ctrl+nonsense")
+
+
 def browser(s, command):
     """A browser on an invisible workspace: text, a native drop-down, buttons, scrolling."""
     s.human_window("foot", "-a", "human", "sh", "-c", f"exec cat > {s.dir}/human", cls="human")
@@ -470,6 +518,17 @@ def browser(s, command):
         until(lambda: state()["text"] == "Grüße 你好 {}", "text field", 15)  # Firefox is still starting
     except AssertionError as e:
         raise AssertionError(f"{e}: {state()}") from None
+    a.do("key", keys="ctrl+a")
+    equal(a.do("paste", text="one\ntwo 你好")["taken"], "1", "text taken")
+    until(lambda: state()["text"] == "one two 你好", "pasted text")
+    files = [("png", "image/png"), ("jpeg", "image/jpeg"), ("pdf", "application/pdf")]
+    for kind, mime in files:
+        path = f"{s.dir}/ä {kind}.{kind}"
+        picture(path, kind, 300)
+        content = {} if kind == "pdf" else {"data": path, "mime": mime}
+        equal(a.do("paste", file=path, **content)["taken"], "1", f"{kind} taken")
+        until(lambda k=kind: len(state()["files"]) >= [f[0] for f in files].index(k) + 1, f"{kind} arrives: {state()}")
+    equal([f[0] for f in state()["files"]], [f[1] for f in files], "types of the files")
     a.do("click", **at(100, 150))
     until(lambda: state()["clicks"] > before, "button")
     a.do("click", **at(100, 90))
@@ -578,6 +637,7 @@ def x11(s):
     a.do("type", text="hello X11 äö\n")
     s.human.type("human\n")
     a.do("type", text="more\n")
+    refused(a, "failed", "paste", text="this would need the human's clipboard")
     s.expect("agent", "hello X11 äö\nmore\n")
     s.expect("human", "human\n")
     equal(query("activewindow")["class"], "human", "focus")
@@ -1063,6 +1123,7 @@ def garbage(s):
         "drag",
         "scroll",
         "type",
+        "paste",
         "key",
         "focus",
         "close",
@@ -1090,6 +1151,9 @@ def garbage(s):
         "path",
         "ms",
         "text",
+        "file",
+        "data",
+        "mime",
         "keys",
         "hold",
         "win",
@@ -1339,12 +1403,14 @@ def program(s):
                 {"action": "click", "x": w / 2, "y": h / 2},
                 {"action": "type", "text": f"I am {name}: äöü 你好 {{}}"},
                 {"action": "key", "keys": "Return"},
+                {"action": "paste", "text": f"pasted by {name}", "keys": "ctrl+shift+v"},
+                {"action": "key", "keys": "Return"},
             ]
             text, _ = client.tool("act", actions=typing)
             assert "fail" not in text.lower(), text
         s.human.type("still here\n")
-        s.expect("red", "I am red: äöü 你好 {}\n")
-        s.expect("blue", "I am blue: äöü 你好 {}\n")
+        s.expect("red", "I am red: äöü 你好 {}\npasted by red\n")
+        s.expect("blue", "I am blue: äöü 你好 {}\npasted by blue\n")
         s.expect("human", "human still here\n")
         assert "red" in one.tool("windows")[0] and "blue" not in one.tool("windows")[0]
         one.tool("annotate", x=10, y=10, w=100, h=50, text="look here")

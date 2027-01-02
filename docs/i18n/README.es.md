@@ -39,6 +39,7 @@ siguen siendo tuyos: tú sigues trabajando mientras un agente hace clic y escrib
 - 🖱️ **Trabaja en segundo plano.** Hace clic, arrastra, se desplaza y escribe en un workspace que no tiene por qué estar visible.
 - 👀 **Ve lo que hace.** Una captura después de cada paso, con recortes a resolución completa para el texto pequeño.
 - 🪟 **Usa tus programas.** Ventanas de Wayland y de X11, incluidos los menús y las listas desplegables.
+- 📋 **Pega en lugar de teclear.** Los textos largos, las imágenes y los archivos llegan en un solo paso, sin tocar tu portapapeles.
 - 👥 **Trabaja en equipo.** Varios agentes a la vez, cada uno con su workspace, su puntero de color y su nombre.
 - ✋ **Te cede el paso.** Si usas tú el workspace de un agente, este espera a que termines.
 - 🎯 **Te señala cosas.** Con un recuadro, un círculo o una flecha en tu pantalla.
@@ -263,7 +264,7 @@ inglés).
 ## Limitaciones
 
 - **Portapapeles:** cada agente tiene el suyo, salvo en los programas X11: lo que copia ahí sustituye al
-  tuyo.
+  tuyo, y tiene que teclear en lugar de pegar.
 - **Arrastrar y soltar** de una aplicación a otra no es posible para los agentes. Arrastrar dentro de una
   ventana sí funciona.
 - **Los programas X11** comparten un único foco de teclado. Un agente no puede escribir en uno mientras tú

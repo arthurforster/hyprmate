@@ -1,6 +1,7 @@
 #pragma once
 
 #include "args.hpp"
+#include "clip.hpp"
 #include "task.hpp"
 
 namespace Hyprmate {
@@ -57,7 +58,7 @@ namespace Hyprmate {
         void onWindowClosed(PHLWINDOW w);
         void onWindowLeft(PHLWINDOW w); // to a workspace that is not ours
         // The agent copied something: its own clipboard, the human's stays as it is.
-        void setSelection(SP<CWLDataSourceResource> source);
+        void setSelection(SP<IDataSource> source);
         void animateFrame();
         CBox cursorDamageBox() const;
 
@@ -111,7 +112,8 @@ namespace Hyprmate {
         WP<CWLSurfaceResource>             m_closingPopup;
         Clock::time_point                  m_closingAt;
         Clock::time_point                  m_innerMenuAt; // when the last key or click went out that may close one
-        WP<CWLDataSourceResource>          m_selection;
+        WP<IDataSource>                    m_selection;
+        SP<CClip>                          m_clip;  // m_selection, if it came with a `paste`
         WP<CWLDataOfferResource>           m_offer; // what m_kb.client got of it
         std::set<pid_t>                    m_pids;  // programs this agent started
         std::string                        m_spawnStem;
@@ -205,6 +207,7 @@ namespace Hyprmate {
         Task                    doDrag(const Args& a);
         Task                    doScroll(const Args& a);
         Task                    doType(const Args& a);
+        Task                    doPaste(const Args& a);
         Task                    doKey(const Args& a);
         Task                    doFocus(const Args& a);
         Task                    doSettle(const Args& a);

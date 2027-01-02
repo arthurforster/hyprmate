@@ -437,7 +437,33 @@ Task CAgent::doKey(const Args& a) {
     }
 }
 
-void CAgent::setSelection(SP<CWLDataSourceResource> source) {
+// Typing takes long in programs that work on every single character, and a line break in a chat sends
+// the message. A paste is one step.
+Task CAgent::doPaste(const Args& a) {
+    const auto CLIP   = makeShared<CClip>(a);
+    const auto STROKE = keymap->parseCombo(argStr(a, "keys", "ctrl+v"));
+    co_await humanClear();
+    co_await ensureKeyboard();
+    if (const auto WIN = m_kbWin.lock(); WIN && WIN->backend().isX11())
+        throw SError{"failed", "X11 programs only know the user's clipboard, use type"};
+
+    setSelection(CLIP);
+    m_clip = CLIP;
+    sendStroke(STROKE.code, STROKE.mods);
+    releaseKeys();
+    manager->startFrames();
+    for (const auto START = Clock::now(); !CLIP->delivered() && since(START) < 3000;)
+        co_await sleep(5);
+    // Programs read in the background and insert later. A Return right behind it would come first, so
+    // wait until the window has drawn something new.
+    if (CLIP->delivered()) {
+        for (const auto START = Clock::now(); since(START) < 300 && (m_lastCommit < START || since(m_lastCommit) < 20);)
+            co_await sleep(5);
+    }
+    m_result = std::format(" taken={}", CLIP->taken() ? 1 : 0);
+}
+
+void CAgent::setSelection(SP<IDataSource> source) {
     if (source == m_selection)
         return;
     if (source)
@@ -445,6 +471,7 @@ void CAgent::setSelection(SP<CWLDataSourceResource> source) {
     if (const auto OLD = m_selection.lock())
         OLD->cancelled();
     m_selection = source;
+    m_clip.reset();
     if (m_kb.client)
         m_offer = Seat::offerSelection(m_kb.client, source);
 }

@@ -39,6 +39,7 @@ tape du texte ailleurs.
 - 🖱️ **Travaille en arrière-plan.** Clique, fait glisser, fait défiler et tape sur un espace de travail qui n'a pas besoin d'être visible.
 - 👀 **Voit ce qu'il fait.** Une image après chaque étape, avec des gros plans en pleine résolution pour les petits caractères.
 - 🪟 **Utilise vos programmes.** Fenêtres Wayland et X11, menus et listes déroulantes compris.
+- 📋 **Colle au lieu de taper.** Textes longs, images et fichiers arrivent en une seule étape, sans toucher à votre presse-papiers.
 - 👥 **Travaille en équipe.** Plusieurs agents à la fois, chacun avec son espace de travail, son pointeur de couleur et son nom.
 - ✋ **Vous laisse la priorité.** Si vous utilisez vous-même l'espace de travail d'un agent, celui-ci attend que vous ayez terminé.
 - 🎯 **Vous montre les choses.** Avec un cadre, un cercle ou une flèche sur votre écran.
@@ -266,7 +267,7 @@ entre les deux parties est documenté (en anglais).
 ## Limites
 
 - **Presse-papiers :** chaque agent a le sien, sauf dans les programmes X11 : ce qu'il y copie remplace le
-  vôtre.
+  vôtre, et il doit taper au lieu de coller.
 - **Le glisser-déposer** d'une application à une autre est impossible pour les agents. Faire glisser à
   l'intérieur d'une fenêtre fonctionne.
 - **Les programmes X11** se partagent un seul focus clavier. Un agent ne peut pas écrire dans l'un d'eux

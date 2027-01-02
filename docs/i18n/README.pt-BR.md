@@ -40,6 +40,7 @@ lugar.
 - 🖱️ **Trabalha em segundo plano.** Clica, arrasta, rola e digita em um workspace que não precisa estar visível.
 - 👀 **Vê o que faz.** Uma captura depois de cada passo, com recortes em resolução total para textos pequenos.
 - 🪟 **Usa seus programas.** Janelas Wayland e X11, incluindo menus e listas suspensas.
+- 📋 **Cola em vez de digitar.** Textos longos, imagens e arquivos chegam em um único passo, sem mexer na sua área de transferência.
 - 👥 **Trabalha em equipe.** Vários agentes ao mesmo tempo, cada um com seu workspace, seu ponteiro colorido e seu nome.
 - ✋ **Dá a vez a você.** Se você mesmo usar o workspace de um agente, ele espera até você terminar.
 - 🎯 **Mostra as coisas a você.** Com um retângulo, um círculo ou uma seta na sua tela.
@@ -263,7 +264,7 @@ capturado. O [protocolo](../protocol.md) entre as duas partes está documentado 
 ## Limitações
 
 - **Área de transferência:** cada agente tem a sua, exceto em programas X11: o que ele copia ali substitui a
-  sua.
+  sua, e ele precisa digitar em vez de colar.
 - **Arrastar e soltar** de um aplicativo para outro não é possível para os agentes. Arrastar dentro de uma
   janela funciona.
 - **Programas X11** compartilham um único foco de teclado. Um agente não consegue digitar em um deles

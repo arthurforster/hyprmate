@@ -473,6 +473,8 @@ Task CAgent::dispatch(const SJob& job) {
         co_await doScroll(A);
     else if (C == "type")
         co_await doType(A);
+    else if (C == "paste")
+        co_await doPaste(A);
     else if (C == "key")
         co_await doKey(A);
     else if (C == "focus")

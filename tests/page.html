@@ -4,11 +4,12 @@ input{top:0}select{top:60px}button{top:120px}</style>
 <input id=i><select id=s><option>one<option>two<option>three</select><button id=b>button</button>
 <script>
 // everything the page receives ends up in the window title, which the test can read
-const state = {text: "", choice: "", clicks: 0, scrolled: false, trusted: true};
+const state = {text: "", choice: "", clicks: 0, scrolled: false, trusted: true, files: []};
 const show = e => { if (e && !e.isTrusted) state.trusted = false; document.title = "state " + JSON.stringify(state); };
 i.oninput = e => { state.text = i.value; show(e); };
 s.onchange = e => { state.choice = s.value; show(e); };
 b.onclick = e => { state.clicks++; show(e); };
+document.onpaste = e => { for (const f of e.clipboardData.files) state.files.push([f.type, f.size]); show(e); };
 onscroll = e => { state.scrolled = scrollY > 0; show(e); };
 show();
 </script>

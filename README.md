@@ -38,6 +38,7 @@ yours: you keep working while an agent clicks and types somewhere else.
 - 🖱️ **Works in the background.** Clicks, drags, scrolls and types on a workspace that does not have to be visible.
 - 👀 **Sees what it does.** A picture after every step, with close-ups in full resolution for small text.
 - 🪟 **Uses your programs.** Wayland and X11 windows, menus and drop-down lists included.
+- 📋 **Pastes instead of typing.** Long texts, pictures and files arrive in one step, without touching your clipboard.
 - 👥 **Works in a team.** Several agents at once, each with its own workspace, coloured pointer and name.
 - ✋ **Lets you go first.** If you use an agent's workspace yourself, it waits until you are done.
 - 🎯 **Points things out.** With a box, a circle or an arrow on your screen.
@@ -256,7 +257,8 @@ happens, nothing is captured. The [protocol](docs/protocol.md) between the two p
 
 ## Limitations
 
-- **Clipboard:** an agent has its own, except in X11 programs: what it copies there replaces yours.
+- **Clipboard:** an agent has its own, except in X11 programs: what it copies there replaces yours,
+  and it has to type instead of pasting.
 - **Drag and drop** from one application to another is not possible for agents. Dragging inside a window
   works.
 - **X11 programs** share a single keyboard focus. An agent cannot type into one while you are in another

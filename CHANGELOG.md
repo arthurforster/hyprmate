@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Pasting (`act` with the action `paste`): a long text, a picture or any other file reaches a program in one step,
+  for example a prompt or a photo in a chat. Line breaks do not send the message, and your clipboard stays as it is.
+
 ## [0.1.0] - 2026-12-30
 
 The first version, for Hyprland 0.57.2.

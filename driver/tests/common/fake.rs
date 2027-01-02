@@ -51,6 +51,17 @@ struct World {
     stopped: bool,
     locked: bool,
     log: Vec<String>,
+    pasted: Vec<Pasted>,
+}
+
+/// What came with a `paste`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pasted {
+    pub keys: String,
+    pub text: String,
+    pub file: String,
+    pub mime: String,
+    pub data: Vec<u8>,
 }
 
 pub struct Fake {
@@ -77,6 +88,11 @@ impl Fake {
     #[allow(dead_code)]
     pub fn log(&self) -> Vec<String> {
         self.world.lock().unwrap().log.clone()
+    }
+
+    #[allow(dead_code)] // the examples do not need it
+    pub fn pasted(&self) -> Vec<Pasted> {
+        self.world.lock().unwrap().pasted.clone()
     }
 
     /// Sends an event to everybody interested in workspace `ws`.
@@ -317,6 +333,13 @@ impl Fake {
                 let min = f.num("min").unwrap_or(40.0) as u64;
                 std::thread::sleep(Duration::from_millis(min));
                 Ok(format!("settled=1 waited={min}"))
+            }
+            "paste" => {
+                // Like the plugin: takes the data out of the memory of the program.
+                let data = f.get("data").map(|path| std::fs::read(path).unwrap()).unwrap_or_default();
+                let [keys, text, file, mime] = ["keys", "text", "file", "mime"].map(|k| f.str(k).to_string());
+                self.world.lock().unwrap().pasted.push(Pasted { keys, text, file, mime, data });
+                Ok(format!("taken={}", (f.str("text") != "NOWHERE") as u8))
             }
             "key" | "drag" | "focus" | "close" | "mark" => Ok(String::new()),
             _ => Err(("proto", "unknown command")),

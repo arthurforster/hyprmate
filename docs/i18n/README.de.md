@@ -39,6 +39,7 @@ dein Fokus bleiben bei dir: Du arbeitest weiter, während ein Agent woanders kli
 - 🖱️ **Arbeitet im Hintergrund.** Klickt, zieht, scrollt und tippt auf einem Workspace, der nicht sichtbar sein muss.
 - 👀 **Sieht, was er tut.** Ein Bild nach jedem Schritt, für kleine Schrift auch Ausschnitte in voller Auflösung.
 - 🪟 **Nutzt deine Programme.** Wayland- und X11-Fenster samt Menüs und Auswahllisten.
+- 📋 **Fügt ein, statt zu tippen.** Lange Texte, Bilder und Dateien kommen in einem Schritt an, ohne deine Zwischenablage anzutasten.
 - 👥 **Arbeitet im Team.** Mehrere Agenten gleichzeitig, jeder mit eigenem Workspace, farbigem Zeiger und Namen.
 - ✋ **Lässt dir den Vortritt.** Benutzt du selbst den Workspace eines Agenten, wartet er, bis du fertig bist.
 - 🎯 **Zeigt dir etwas.** Mit einem Rahmen, Kreis oder Pfeil auf deinem Bildschirm.
@@ -263,7 +264,7 @@ auch nichts aufgenommen. Das [Protokoll](../protocol.md) zwischen beiden Teilen 
 ## Grenzen
 
 - **Zwischenablage:** Ein Agent hat seine eigene, außer in X11-Programmen: Was er dort kopiert, ersetzt
-  deine.
+  deine, und statt einzufügen muss er tippen.
 - **Ziehen und Ablegen** von einem Programm in ein anderes können Agenten nicht. Ziehen innerhalb eines
   Fensters geht.
 - **X11-Programme** teilen sich einen einzigen Tastaturfokus. Bist du in einem anderen X11-Fenster, kann

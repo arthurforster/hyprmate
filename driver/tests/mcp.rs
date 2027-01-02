@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::fake::Pasted;
 use common::{Options, Setup};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -193,7 +194,38 @@ fn failures_stop_the_batch() {
     assert!(error && text.contains("the user stopped all agents"), "{text}");
     assert!(s.output(&["status"]).contains("STOPPED"));
     s.output(&["resume"]);
-    assert!(!m.call("act", json!({"actions": [{"action": "key", "keys": "a"}]})).2);
+    // `resume` may return before the server has heard of it.
+    let goes_on = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        !m.call("act", json!({"actions": [{"action": "key", "keys": "a"}]})).2
+    });
+    assert!(goes_on);
+}
+
+#[test]
+fn text_and_files_are_pasted() {
+    let s = Setup::new("paste", Options::default());
+    let mut m = Mcp::start(&s);
+    m.call("attach", json!({"workspace": "2"}));
+    let [photo, letter] = ["a photo ä.png", "letter.pdf"].map(|n| s.runtime.join(n).to_str().unwrap().to_string());
+    std::fs::write(&photo, b"\x89PNG and more").unwrap();
+    std::fs::write(&letter, b"%PDF-1.7").unwrap();
+    let (text, _, error) = m.call(
+        "act",
+        json!({"actions": [
+            {"action": "paste", "text": "two\nlines", "keys": "ctrl+shift+v"},
+            {"action": "paste", "file": photo},
+            {"action": "paste", "file": letter}
+        ]}),
+    );
+    assert!(!error && text.contains("paste, paste, paste ok"), "{text}");
+    let pasted =
+        |keys: &str, text: &str, file: &str, mime: &str, data: &[u8]| Pasted { keys: keys.into(), text: text.into(), file: file.into(), mime: mime.into(), data: data.into() };
+    let want = [pasted("ctrl+shift+v", "two\nlines", "", "", b""), pasted("ctrl+v", "", &photo, "image/png", b"\x89PNG and more"), pasted("ctrl+v", "", &letter, "", b"")];
+    assert_eq!(s.fake.pasted(), want);
+    // Nothing took it: a Return after it would send something unfinished.
+    let (text, _, error) = m.call("act", json!({"actions": [{"action": "paste", "text": "NOWHERE"}, {"action": "key", "keys": "Return"}]}));
+    assert!(error && text.contains("nothing took the content") && text.contains("Not done: key"), "{text}");
 }
 
 #[test]
